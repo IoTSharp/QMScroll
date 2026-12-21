@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f1210" />
+    <meta name="description" content="清明上河图 · 宋境漫游原型" />
+    <title>宋境 · 清明上河图漫游</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <canvas id="gpu-layer" aria-hidden="true"></canvas>
+      <canvas id="scene" tabindex="0" aria-label="清明上河图可游览场景"></canvas>
+
+      <header class="topbar">
+        <div class="brand-lockup">
+          <div class="seal">宋</div>
+          <div>
+            <div class="eyebrow">北宋 · 张择端 · 绢本设色</div>
+            <h1>清明上河图 <span>宋境漫游</span></h1>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div class="status-chip" id="render-status"><span class="status-dot"></span>正在检测渲染器</div>
+          <button class="icon-button" id="toggle-map" aria-label="打开卷轴地图" title="卷轴地图（M）">⌘</button>
+          <button class="icon-button" id="toggle-help" aria-label="打开操作说明" title="操作说明（?）">?</button>
+        </div>
+      </header>
+
+      <aside class="left-rail glass-panel">
+        <div class="rail-caption">卷轴导览</div>
+        <div class="route-line"><span class="route-progress"></span></div>
+        <div class="route-stops">
+          <button class="route-stop active" data-location="field" style="--i:0">
+            <span class="stop-dot"></span>
+            <span><strong>郊野初春</strong><small>轻烟 · 牧归</small></span>
+          </button>
+          <button class="route-stop" data-location="bridge" style="--i:1">
+            <span class="stop-dot"></span>
+            <span><strong>汴河虹桥</strong><small>舟楫 · 人潮</small></span>
+          </button>
+          <button class="route-stop" data-location="city" style="--i:2">
+            <span class="stop-dot"></span>
+            <span><strong>城门市肆</strong><small>酒旗 · 百业</small></span>
+          </button>
+        </div>
+        <div class="rail-footnote">右 → 左展开<br />沿河读城</div>
+      </aside>
+
+      <section class="scene-meta glass-panel">
+        <div class="meta-kicker"><span class="live-dot"></span>现场复原 · 可交互</div>
+        <h2 id="scene-title">郊野初春</h2>
+        <p id="scene-copy">柳色未深，驮队从城外归来。向河湾走近，能听见远处的橹声。</p>
+        <div class="meta-stats">
+          <div><span>卷中位置</span><strong id="position-readout">01 / 03</strong></div>
+          <div><span>当下时辰</span><strong>巳时 · 09:40</strong></div>
+          <div><span>风向</span><strong>东南 · 2 级</strong></div>
+        </div>
+      </section>
+
+      <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+
+      <section class="interaction-card glass-panel" id="interaction-card" aria-live="polite">
+        <div class="interaction-top"><span class="interaction-label">附近的人</span><span class="interaction-range">12 步</span></div>
+        <div class="interaction-person"><div class="person-avatar" id="person-avatar">贩</div><div><strong id="person-name">青帘小贩</strong><p id="person-line">“新沽的米酒，暖胃又解乏——”</p></div></div>
+        <button class="talk-button" id="interact-button"><span>E</span> 观察细节</button>
+      </section>
+
+      <section class="bottom-hud">
+        <div class="hud-left glass-panel">
+          <div class="compass"><span>N</span><span class="compass-needle"></span><span>汴河 · 右岸</span></div>
+          <div class="movement-copy"><strong>漫游中</strong><span>WASD 移动 · Shift 疾行 · Space 跳跃</span></div>
+        </div>
+        <div class="hud-center">
+          <button class="hud-pill active" data-mode="observe"><span class="pill-key">E</span>观察</button>
+          <button class="hud-pill" data-mode="map"><span class="pill-key">M</span>卷轴</button>
+          <button class="hud-pill" data-mode="help"><span class="pill-key">?</span>帮助</button>
+        </div>
+        <div class="hud-right glass-panel"><span class="pulse-ring"></span><div><strong>记忆已保存</strong><small>刚刚 · 本地漫游档案</small></div></div>
+      </section>
+
+      <div class="toast" id="toast" role="status"></div>
+
+      <section class="overlay" id="map-overlay" hidden>
+        <div class="overlay-card map-card">
+          <button class="close-button" data-close="map-overlay" aria-label="关闭地图">×</button>
+          <div class="overlay-kicker">SCROLL MAP / 卷轴地图</div>
+          <h3>一卷五米，三段人间</h3>
+          <p>按原作的展开方向组织路线。节点会把你送到对应的场景，并保留当前的互动记录。</p>
+          <div class="map-strip">
+            <button data-location="field"><span class="map-sky"></span><b>郊野</b><small>骆驼 · 酒旗 · 牧童</small></button>
+            <span class="map-connector"></span>
+            <button data-location="bridge"><span class="map-bridge"></span><b>虹桥</b><small>船工 · 纤夫 · 喊桥</small></button>
+            <span class="map-connector"></span>
+            <button data-location="city"><span class="map-city"></span><b>市肆</b><small>酒楼 · 药铺 · 官差</small></button>
+          </div>
+          <div class="map-note"><span class="seal mini">考</span><span>参考基线：故宫博物院藏《张择端清明上河图卷》与公开图像索引。当前画面为程序化复原原型，未嵌入原作扫描。</span></div>
+          <div class="source-links" aria-label="资料入口">
+            <a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a>
+            <a href="https://www.google.com/search?tbm=isch&amp;q=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE" target="_blank" rel="noreferrer">Google 图片</a>
+            <a href="https://image.baidu.com/search/index?tn=baiduimage&amp;word=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE" target="_blank" rel="noreferrer">百度图片</a>
+            <a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">Commons</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="overlay" id="help-overlay" hidden>
+        <div class="overlay-card help-card">
+          <button class="close-button" data-close="help-overlay" aria-label="关闭帮助">×</button>
+          <div class="overlay-kicker">FIELD NOTES / 漫游手册</div>
+          <h3>像走进一卷会呼吸的画</h3>
+          <div class="help-grid">
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><p>沿着土路和河岸移动</p></div>
+            <div><kbd>SHIFT</kbd><p>疾行，靠近桥头人群</p></div>
+            <div><kbd>SPACE</kbd><p>轻跃，观察前景层次</p></div>
+            <div><kbd>E</kbd><p>听叫卖、看动作、读细节</p></div>
+            <div><kbd>M</kbd><p>展开卷轴地图</p></div>
+            <div><kbd>鼠标</kbd><p>点击画面后轻转视线</p></div>
+          </div>
+          <div class="help-footer">人物眼神、手势和步态会随距离变化。互动台词以北宋城市生活与画面细节为参考。</div>
+        </div>
+      </section>
+
+      <div class="grain" aria-hidden="true"></div>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
