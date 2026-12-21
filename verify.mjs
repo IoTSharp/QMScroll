@@ -15,7 +15,7 @@ function checkBudget() {
   assert.ok(Date.now()<deadline, 'Scene checks exceeded 8 seconds');
 }
 
-assert.equal(manifest.images.length,7);
+assert.equal(manifest.images.length,8);
 for (const asset of manifest.images) {
   checkBudget();
   const bytes = read(asset.path);
@@ -25,7 +25,7 @@ for (const asset of manifest.images) {
   assert.ok(read(asset.prompt).length>100,asset.prompt);
 }
 assert.equal(manifest.materials.length,8);
-const textures = {faces:new T.Texture(),women:new T.Texture()};
+const textures = {faces:new T.Texture(),women:new T.Texture(),travellers:new T.Texture()};
 for (const mat of manifest.materials) {
   const image = manifest.images.find(item=>item.id===mat.atlas);
   assert.equal(image.width,image.height);

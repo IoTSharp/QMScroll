@@ -1,8 +1,18 @@
 {
   "schemaVersion": 2,
   "project": "QMScroll",
-  "phase": "06-continuous-city",
-  "notes": "以故宫藏品说明为分段依据。场景、服色、面貌与动作均为创作复原。只使用本项目制作的画面和网格，未引入外部角色或故宫扫描。",
+  "phase": "07-scroll-atlas",
+  "notes": "以故宫藏品说明为分段依据。场景、服色、面貌与动作均为创作复原。原卷对照使用 Commons 公开图版，单独列明来源。",
+  "scroll": {
+    "source": "https://commons.wikimedia.org/wiki/File:Alongtheriver_QingMing.jpg",
+    "artist": "张择端",
+    "license": "PD-Art, see source for reuse conditions",
+    "sha256": "ad9ccd836874141c985c8db89589d7f6960719eda8281966646eb41a6ed02950",
+    "width": 38414, "height": 1800,
+    "tiles": "assets/scroll/00.webp … 11.webp",
+    "scale": 0.5,
+    "annotations": "scroll-data.js"
+  },
   "generation": {
     "provider": "https://sonnet.vip/v1",
     "model": "gpt-image-2.6-sunburst",
@@ -60,6 +70,14 @@
       "prompt": "assets/prompts/masonry.txt",
       "width": 1254,
       "height": 1254
+    },
+    {
+      "id": "travellers",
+      "title": "守卒、年长商贩与码头脚夫",
+      "path": "assets/travellers.png",
+      "prompt": "assets/prompts/travellers.txt",
+      "width": 2172,
+      "height": 724
     },
     {
       "id": "women",
@@ -213,7 +231,8 @@
     "path": "citizens.js",
     "faces": [
       "faces",
-      "women"
+      "women",
+      "travellers"
     ],
     "motion": "procedural gait and routes"
   }

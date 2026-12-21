@@ -1,3 +1,5 @@
+import { sewGarment } from './cloth.js';
+
 // Metres, neutral pose facing +Z. Sections are [x, y, z, half-width, half-depth].
 // Build in a common rest space, then bind each batch to its moving joint.
 export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
@@ -106,18 +108,11 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   // A short, bloused jacket over a separate flared skirt. Waist wraps hide
   // the moving join while the shoulders and the collar rise with the breath.
   const hem = boat ? .72 : shop ? .62 : .48;
-  const skirt = [[0, hem, .015, .244, .194], [0, hem + .04, .014, .24, .189],
-    [0, .82, .006, .216, .157], [0, .93, 0, .193, .145], [0, 1.045, 0, .163, .115]];
-  if (!bystander) {
-    skirt.splice(1,0,[0,hem+.018,.015,.243,.192]);
-    skirt.splice(3,0,[0,(hem+.86)/2,.01,.234,.175]);
+  if (bystander) {
+    sweep(hips,dye,[[0, hem, .015, .244, .194], [0, hem + .04, .014, .24, .189],
+      [0, .82, .006, .216, .157], [0, .93, 0, .193, .145], [0, 1.045, 0, .163, .115]],48,.115,cloth,true);
+    sweep(hips,border,[[0, hem - .002, .015, .249, .199], [0, hem + .019, .015, .247, .196]],48,.115,cloth,true);
   }
-  sweep(hips,dye,skirt,48,.115,cloth,true);
-  sweep(hips,border,[[0, hem - .002, .015, .249, .199], [0, hem + .019, .015, .247, .196]],48,.115,cloth,true);
-  if (!bystander) {
-    sweep(hips,linen,[[0,hem+.014,.015,.248,.198],[0,hem+.017,.015,.248,.198]],48,.115,cloth,true);
-  }
-  const skirtEnd = batches.get(hips).get(cloth).positions.length;
   sweep(chest, dye, [
     [0, 1.003, 0, .16, .113], [0, 1.05, 0, .185, .134], [0, 1.076, 0, .194, .141],
     [0, 1.11, 0, .182, .133],
@@ -147,18 +142,28 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   }
   robe(hips, border, [[0, .965, 0, .19, .142], [0, .998, 0, .184, .137], [0, 1.05, 0, .191, .143]], .022);
   robe(hips, shop ? 0x3d4f50 : 0x877050, [[0, .988, 0, .189, .143], [0, 1.015, 0, .188, .141], [0, 1.039, 0, .192, .145]], .025);
-  const sashStart = batches.get(hips).get(cloth).positions.length;
-  for (const s of [-1, 1]) {
+  if (bystander) for (const s of [-1, 1]) {
     robe(hips, border, [[.086 + s * .049, .77 + s * .05, .207, .022, .009],
       [.085+s*.042,.835+s*.035,.199,.022,.01],[.085 + s * .03, .87, .184, .023, .012],
       [.086+s*.018,.92,.17,.025,.013],[.086, .956, .149, .024, .011], [.09, 1.035, .128, .03, .026]], .13, 16);
   }
 
+  // Capsule endpoints are in the owning bone's local coordinates.
+  const colliders = [];
+  function capsule(bone,a,b,radius) {
+    if (bystander) return;
+    const local = point => v(point).sub(origins.get(bone));
+    colliders.push({bone, a:local(a), b:local(b), radius});
+  }
   for (const s of [-1, 1]) {
     const x = s * (boat ? .204 : .143);
     const z = s * (boat ? .136 : -.064);
     const shin = joint(hips, s > 0 ? 'leftLeg' : 'rightLeg', [s * .1, .90, 0]);
     const knee = (x + s * .10) * .5;
+    const thigh = [s * .101,.632,z * .46];
+    capsule(shin,[s * .084,.864,0],thigh,.104);
+    capsule(shin,thigh,[knee,.467,z * .69 + .036],.108);
+    capsule(shin,[knee,.467,z * .69 + .036],[x,.135,z],.079);
     robe(shin, 0x494844, [
       [x, .105, z, .035], [x, .20, z, .042], [knee, .34, z * .7, .054],
       [knee, .42, z * .68 + .02, .062], [knee, .439, z * .69 + .031, .086],
@@ -287,6 +292,7 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
       : s < 0 ? [-.36, .839, .137] : shop ? [.49, 1.278, .329] : [.287, .818, .182];
     const arm = joint(chest, s > 0 ? 'leftArm' : 'rightArm', shoulder);
     const forearm = joint(arm, s > 0 ? 'leftForearm' : 'rightForearm', elbow);
+    capsule(forearm,elbow,wrist,.082);
     const upper = t => v(shoulder).lerp(v(elbow), t).toArray();
     const lower = t => v(elbow).lerp(v(wrist), t).toArray();
     robe(arm, dye, [[...upper(-.18), .034], [...upper(-.078), .073], [...upper(.12), .089],
@@ -305,7 +311,13 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
       [...lower(.68), .038, .034], [...wrist, .032, .026], [...lower(1.06), .029, .024]], 16);
     if (grips[i]) {
       grip(forearm, grips[i], wrist, s);
-      if (!boat) load(forearm, grips[i]);
+      if (!boat) {
+        // He grips the inner half of the wicker handle so the wide basket
+        // clears the knee. Keep the collider and rendered load together.
+        const [x,y,z]=grips[i], cx=shop ? x : x-.066;
+        load(forearm,[cx,y,z]);
+        capsule(forearm,[cx,y-.20,z],[cx,y-.24,z],shop ? .11 : .177);
+      }
     } else {
       if (bystander) sweep(forearm, skin, [[...wrist,.028],[...lower(1.29),.038],[...lower(1.56),.006]],8);
       else openHand(forearm, wrist);
@@ -313,6 +325,8 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
     }
   }
 
+  const bindGarment = !bystander && sewGarment(THREE, batches.get(hips).get(cloth),
+    { hips, chest, hem, dye, border, linen, colliders });
   const materials = new Map();
   for (const [parent, parts] of batches) {
     for (const [map, data] of parts) {
@@ -323,7 +337,7 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
       meshData.setIndex(data.indices);
       meshData.computeVertexNormals();
       if (!bystander && parent === hips && map === cloth) {
-        actor.userData.updateCloth = clothMotion(meshData, chest, hem, skirtEnd, sashStart);
+        actor.userData.updateCloth = bindGarment(meshData);
       }
       if (!materials.has(map)) materials.set(map, new THREE.MeshStandardMaterial({
         map, vertexColors: true, roughness: map === cloth ? .94 : .75, side: THREE.DoubleSide
@@ -350,45 +364,4 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   mixer.clipAction(clip).play();
   actor.userData.mixer = mixer;
   return actor;
-}
-
-// Two independent damped pendula, one for the weighted hem and another
-// for the lighter waist ties. Pin the upper rows and bend by distance from
-// the belt. The rest coordinates are never integrated, avoiding mesh drift.
-function clothMotion(geometry, chest, hem, skirtEnd, sashStart) {
-  const position = geometry.attributes.position;
-  const rest = position.array.slice();
-  const pendula = [{angle:0, speed:0, length:1-hem}, {angle:0,speed:0,length:.23}];
-  let lastYaw = chest.rotation.y;
-  return (dt, time, wind=.5) => {
-    if (!(dt>0) || !Number.isFinite(time)) return;
-    const duration = Math.min(dt,.08);
-    const steps = Math.ceil(duration*90);
-    const h = duration/steps;
-    const yawRate = Math.max(-1,Math.min(1,(chest.rotation.y-lastYaw)/duration));
-    lastYaw = chest.rotation.y;
-    const gust = Math.min(1,Math.max(0,wind))*(.68+.41*Math.sin(time*2.7)+.28*Math.sin(time*4.7));
-    for (let j=0;j<2;j++) {
-      const p=pendula[j];
-      const force = gust*(j ? 2.4 : 1.18) - yawRate*1.4;
-      for (let s=0;s<steps;s++) {
-        p.speed += h*((force-9.81*Math.sin(p.angle))/p.length - p.speed*5.7);
-        p.angle += h*p.speed;
-      }
-    }
-    for (let i=0;i<rest.length;i+=3) {
-      if (i>=skirtEnd && i<sashStart) continue;
-      const tie = i>=sashStart;
-      const p = pendula[tie ? 1 : 0];
-      const drop = Math.max(0,.08-rest[i+1]);
-      const angle = p.angle*Math.min(1,drop/p.length);
-      const displacement = drop*Math.sin(angle);
-      // Allow a little more lift on the downwind side of each pleat.
-      position.array[i] = rest[i]+displacement*(tie ? 1 : .48+.42*rest[i]/.25);
-      position.array[i+1] = rest[i+1] + drop*(1-Math.cos(angle));
-      position.array[i+2] = rest[i+2]+Math.abs(displacement)*(tie ? .46 : .29*rest[i+2]/.21);
-    }
-    position.needsUpdate = true;
-    geometry.computeVertexNormals();
-  };
 }

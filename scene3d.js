@@ -1,8 +1,9 @@
 import { buildCitizens } from './citizens.js';
-import { begin, end, updateCamera, position } from './roam.js';
+import { begin, end, updateCamera, position, setupAtlas, updateAtlas } from './roam.js';
 import { buildQuay } from './architecture.js';
 import { makeActor } from './costume.js';
 import { makeHead } from './heads.js';
+import { actors as cast } from './figures.js';
 
 const canvas = document.querySelector('#scene3d-canvas');
 const status = document.querySelector('#stage3d-status');
@@ -37,15 +38,15 @@ async function loadSurfaces(T) {
   const manifest = await response.json();
   const loader = new T.TextureLoader();
   const atlases = {};
-  await Promise.all(['materials','faces','women','masonry'].map(async id=>{
+  await Promise.all(['materials','faces','women','travellers','masonry'].map(async id=>{
     const {path,width,height} = manifest.images.find(image=>image.id===id);
     const texture = await loader.loadAsync(path);
     if (texture.image.width!==width || texture.image.height!==height) throw new Error('图集尺寸变化，请核对贴图坐标 '+path);
     atlases[id] = texture;
   }));
-  const {faces,women} = atlases;
-  faces.colorSpace = women.colorSpace = T.SRGBColorSpace;
-  const maps = {faces,women};
+  const {faces,women,travellers} = atlases;
+  faces.colorSpace = women.colorSpace = travellers.colorSpace = T.SRGBColorSpace;
+  const maps = {faces,women,travellers};
   for (const {id,atlas,quadrant} of manifest.materials) {
     maps[id] = sliceAtlas(T,atlases[atlas].image,quadrant%2,quadrant>>1);
   }
@@ -73,6 +74,11 @@ async function loadSurfaces(T) {
 // Soil, trampled paths and vegetation share the same world coordinates as
 // the architecture. Vertex weights feather the roadside rather than placing
 // a second flat road or grass plane on top of the pavement.
+// Preserve 2 m sampling in town, but stretch the low relief off the map.
+function landscapeX(x) {
+  const d=Math.abs(x);
+  return Math.sign(x)*(d<=112 ? d : 112+(d-112)*208/32);
+}
 function buildBanks(T, scene, surfaces) {
   const material=new T.MeshStandardMaterial({map:surfaces.earth,roughness:.96});
   material.onBeforeCompile=shader=>{
@@ -95,12 +101,17 @@ function buildBanks(T, scene, surfaces) {
       `);
   };
   for (const sign of [-1,1]) {
-    const g=new T.PlaneGeometry(640,320,320,160);
+    const g=new T.PlaneGeometry(288,320,144,72);
     const coords=g.attributes.position;
     const weights=new Float32Array(coords.count);
     const centre=sign===1?158:-175;
     for(let i=0;i<coords.count;i++) {
-      const x=coords.getX(i), z=centre-coords.getY(i);
+      const x=landscapeX(coords.getX(i));
+      const d=sign===1 ? 160-coords.getY(i) : 160+coords.getY(i);
+      const span=d<=240 ? d*.45 : 108+(d-240)*2.65;
+      const z=(sign===1?-2:-15)+sign*span;
+      coords.setX(i,x);
+      coords.setY(i,centre-z);
       const road=Math.min(Math.abs(x-(sign===1?4:5.8)),
         Math.abs(z-5),Math.abs(z-67),Math.abs(z+16),Math.abs(z-1));
       const border=Math.max(Math.abs(x)-102,z-99,-z-54);
@@ -150,10 +161,11 @@ function landscape(T, scene, surfaces) {
   sun.shadow.bias = -.00018;
   scene.add(sun,sun.target);
   buildBanks(T,scene,surfaces);
-  const ripples = new T.PlaneGeometry(640,13,800,54);
+  const ripples = new T.PlaneGeometry(288,13,360,54);
   const points = ripples.attributes.position;
   for (let i=0; i<points.count; i++) {
-    const x = points.getX(i), y = points.getY(i);
+    const x = landscapeX(points.getX(i)), y = points.getY(i);
+    points.setX(i,x);
     points.setZ(i, .016*Math.sin(2*x+13*y)+.009*Math.sin(8*x-21*y)+.006*Math.cos(11*x+y));
   }
   ripples.computeVertexNormals();
@@ -227,9 +239,7 @@ async function initialize() {
   const scene = new T.Scene();
   const {water,sun,town} = landscape(T,scene,surfaces);
   const citizens=buildCitizens(T,scene,surfaces);
-  const actors = [
-    ['vendor',-1.29,0,.37,.36], ['porter',.52,0,-.26,-.22], ['boatman',2.25,-.18,-8.5,-.34]
-  ].map(([role,x,y,z,yaw])=>{
+  const actors = cast.map(([role,x,y,z,yaw])=>{
     const actor = makeActor(T,role,makeHead(T,role,surfaces),surfaces);
     actor.position.set(x,y,z);
     actor.rotation.y = yaw;
@@ -248,6 +258,7 @@ async function initialize() {
   // a lower rate than the camera and close character poses.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
+  setupAtlas(T,camera,town.userData.buildings,citizens.people);
   Object.assign(state,{T,scene,actors,camera,renderer,sun,town,citizens,mirror:riverMirror(T,renderer,scene,camera,water)});
   new ResizeObserver(resize).observe(canvas.parentElement);
 }
@@ -281,10 +292,11 @@ function frame(now) {
     state.reflectionDirty=updateCamera(delta,now)||state.reflectionDirty;
     const wind=.45+.24*Math.sin(state.seconds*1.46);
     for (const actor of state.actors) {
-      actor.visible=actor.position.distanceToSquared(state.camera.position)<55**2;
+      const distance2=actor.position.distanceToSquared(state.camera.position);
+      actor.visible=distance2<55**2;
       if (!actor.visible) continue;
       actor.userData.mixer.update(steps/30);
-      actor.userData.updateCloth(delta,state.seconds,wind);
+      if(distance2<16**2) actor.userData.updateCloth(delta,state.seconds,wind);
     }
     state.citizens.update(state.seconds,state.camera);
     if (now-state.shadowTime>240 || state.shadowTime===0) {
@@ -293,6 +305,8 @@ function frame(now) {
     }
     state.mirror(now);
     state.renderer.render(state.scene,state.camera);
+    updateAtlas(now);
+    state.drawn=(state.drawn??0)+1;
   }
   state.frame=requestAnimationFrame(frame);
 }
@@ -362,7 +376,12 @@ function close() {
 }
 
 audioButton.addEventListener('click',()=>toggleAudio().catch(()=>{status.textContent='浏览器未能开启空间音频。';}));
-window.QMScroll3D = {open, close, position, enableAudio:toggleAudio, async loadAuthorisedAsset(url) {
+function rendering() {
+  const info=state.renderer?.info.render;
+  return {frames:state.drawn??0,calls:info?.calls,triangles:info?.triangles,
+    width:canvas.width,height:canvas.height};
+}
+window.QMScroll3D = {open, close, position, rendering, enableAudio:toggleAudio, async loadAuthorisedAsset(url) {
   const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
   return new GLTFLoader().loadAsync(url);
 }};

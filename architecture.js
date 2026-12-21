@@ -1,9 +1,20 @@
+import { boats } from './boats.js';
+import { quayRow } from './scroll-data.js';
+
 // A study of the Bian river timber bridge and its shophouses. Dimensions are
 // estimates in metres. The river runs along X and the near bank ends at Z=-2.
 export function buildQuay(THREE, scene, surfaces = {}) {
   const quay = new THREE.Group();
   quay.name = '汴京 · 郊野、汴河与东角子门';
   const obstacles = quay.userData.obstacles = [];
+  // Identify each roof before geometry is split across material batches.
+  // Yaw points out of the facade. The ridge sits behind that origin.
+  const buildings = quay.userData.buildings = [];
+  function registerRoof(number,name,x,y,z,yaw=0,depth=0) {
+    if (number == null) return; // background scenery
+    buildings.push({id:'B'+String(number).padStart(3,'0'),name,yaw,
+      world:[x-depth*sin(yaw),y,z-depth*cos(yaw)]});
+  }
   const { PI, sin, cos, abs } = Math;
   const V = THREE.Vector3;
   const unitY = new V(0, 1, 0);
@@ -119,7 +130,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   }
 
   // Three bays beneath a two-slope tiled roof. Local +Z is the street.
-  function house(x, z, yaw, width, height, detailed=false) {
+  function house(x, z, yaw, width, height, number, detailed=false) {
     origin(x,z,yaw);
     const b = width / 3;
     const r = width / 2;
@@ -135,9 +146,17 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       block(b,.77,1.85,1.04);
       block(-b,.7,b,1.08);
     } else block(0,-2.42,width+.21,5.21);
-    // A shallow outer pitch, rising more steeply towards the ridge (举折).
-    const ridge = height + 1.54;
-    const profile = [[0,ridge],[1.08,height+.89],[2.24,height+.34],[d,height]];
+    // 营造法式卷五 · 折屋之法. Starting at the ridge, lower each
+    // purlin from the remaining chord by 1/10 then 1/20 of total rise.
+    // The overall span and rise are reconstruction choices in metres.
+    const rise=1.54, ridge=height+rise;
+    const profile=[[0,ridge]];
+    for(const [i,run] of [1.08,2.24].entries()) {
+      const [a,top]=profile.at(-1);
+      profile.push([run,height+(top-height)*(d-run)/(d-a)-rise/(10*2**i)]);
+    }
+    profile.push([d,height]);
+    registerRoof(number,detailed?'桥头酒肆':'北岸铺舍',x,ridge+.265,z,yaw,2.5);
     const roofWidth = width + 1.35;
     const timber = detailed ? beam : aged;
     box(stone,0,.105,-2.45,width+.5,.21,5.5);
@@ -148,8 +167,10 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       // Fill the gable under the purlins, with projecting verge boards.
       for (let i=0;i<13;i++) {
         const distance = abs(i-6)*.38;
-        const rise = 1.48-distance*(distance<1.08 ? .60 : .52);
-        box(plaster,side*r,height+rise/2-.04,-2.5+(i-6)*.38,.14,rise,.39);
+        const k=profile.findIndex(([u])=>u>=distance && u>0);
+        const [a,top]=profile[k-1], [b,bottom]=profile[k];
+        const fill=top+(bottom-top)*(distance-a)/(b-a)-height-.055;
+        box(plaster,side*r,height+fill/2-.04,-2.5+(i-6)*.38,.14,fill,.39);
       }
       box(timber,side*r,height,-2.5,.21,.19,5.28);
       box(timber,side*r,height/2,-2.5,.19,height,.21);
@@ -332,6 +353,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   }
 
   function bridge() {
+    registerRoof(29,'上土桥',5.8,2.5,-8.5);
+    registerRoof(84,'桥上摊棚',6.95,4.86,-8.5);
     // The scroll’s bridge is usually called Hongqiao. Meng Yuanlao describes
     // similar single spans made from great timbers, with touches of red paint.
     origin(5.8,-8.5);
@@ -456,8 +479,9 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     for (const z of [-.447,.447]) box(aged,0,.73,z,.139,.394,.062);
   }
 
-  function boat() {
-    origin(-.6,-8.5);
+  function boat({world:[x,y,z],yaw}) {
+    origin(x,z,yaw);
+    frame.setPosition(x,y+.18,z);
     const breadth = x => 1.12-.66*(x/4.4)**4;
     const sheer = x => .29*(x/4.4)**4;
     for (let i=-20;i<20;i++) {
@@ -566,7 +590,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
 
   // Roofs and open galleries further along the river. Face each shop towards
   // its own bank. The silhouette and openings need only a few beams per bay.
-  function riversideHouse(x,z,angle,w,h,cloth) {
+  function riversideHouse(x,z,angle,w,h,cloth,number) {
+    registerRoof(number,z>15?'街边铺舍':'临河铺舍',x,h+1.52,z,angle,2.19);
     origin(x,z,angle);
     block(0,-2.12,w+.18,4.63);
     for (const u of [-w*.445,w*.245]) block(u,1.551,.11,.11);
@@ -607,26 +632,120 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     pennant(w*.365,3.697,cloth);
   }
 
-  function mooredBarge(x,z,yaw,cloth) {
+  function mooredBarge({world:[x,y,z],length,width,yaw,kind}) {
     origin(x,z,yaw);
-    box(beam,0,-.73,0,7.31,1.03,1.78);
-    box(oak,0,-.204,0,7.49,.098,1.887);
-    for (const s of [-1,1]) {
-      box(aged,0,-.112,s*.917,7.42,.211,.103);
-      box(oak,s*3.87,-.422,0,.984,.706,1.657,0,0,s*.288);
-      rod(aged,.036,[1.271,4.61,0],[s*3.699,-.011,.491]);
+    frame.setPosition(x,y,z);
+    const r=width/2, half=length/2;
+    const skiff=kind==='skiff';
+    const deck=skiff ? aged : oak;
+    // A level working deck between two rising ends. The keel sits below
+    // y=-1 even on the small skiff. Keep side planks inside the beam.
+    const spans=skiff ? 7 : 11;
+    const plank=length/spans;
+    const beamAt=u=>r*(1-.55*u**4);
+    for (let i=0;i<spans;i++) {
+      const u=(2*i+1)/spans-1, px=half*u;
+      const b=beamAt(u);
+      const lift=kind==='oar' && abs(px)<=3.35 ? 0 : (skiff ? .08 : .22)*u**4;
+      const keel=-1.33-y+lift*.4;
+      box(aged,px,(keel+lift-.09)/2,0,plank+.003,lift-.09-keel,b*1.79);
+      box(deck,px,lift-.045,0,plank,.09,b*1.88);
+      for (const s of [-1,1]) {
+        const azimuth=s*Math.atan(2.2*r*u**3/half);
+        const dz=s*(b-.065);
+        const top=lift+(skiff ? .19 : .255);
+        box(beam,px,(top+keel)/2,dz,plank/cos(azimuth)+.007,top-keel,.096,0,azimuth);
+        box(oak,px,top,dz,plank/cos(azimuth)+.01,.071,.117,0,azimuth);
+      }
     }
-    for (let j=0;j<9;j++) {
-      const a = (j-4)*PI/9;
-      box(cloth,-1.03,.063+cos(a)*.917,sin(a)*.917,3.714,.044,.34,a);
-      for (const u of [-2.836,-1.029,.738]) box(aged,u,.063+cos(a)*.946,sin(a)*.946,.049,.04,.367,a);
+    // Fasten the outermost row to the timber posts generated by bank().
+    // Convert the actual post to the deck's local frame, then let the line
+    // sag between its two supports without crossing the side planks.
+    if(abs(z+8.5)>3.1 && kind!=='oar' && kind!=='mast') {
+      const side=z>-8.5 ? 1 : -1;
+      const outer=abs(x)>34.75;
+      const postX=Math.sign(x)*(outer
+        ? 36.53+6.04*Math.round((abs(x)-36.53)/6.04)
+        : 1.111*(1+4*Math.round((abs(x)/1.111-1)/4)));
+      const dx=postX-x, dz=(side===1 ? -2 : -15)-side*(outer ? .39 : .308)-z;
+      const end=[dx*cos(yaw)-dz*sin(yaw),.23-y,dx*sin(yaw)+dz*cos(yaw)];
+      const u=Math.sign(end[0])*.28*length, w=side*r*.868;
+      const top=skiff ? .37 : .52;
+      drum(aged,u,top/2,w,.086,top,.086);
+      const start=[u,top-.06,w];
+      const middle=[(u+end[0])/2,(start[1]+end[1])/2-.124,(w+end[2])/2];
+      rod(straw,.03,start,middle);
+      rod(straw,.03,middle,end);
     }
-    drum(oak,1.271,2.383,0,.114,5.103,.114);
-    rod(aged,.066,[1.27,4.767,0],[.582,4.854,-1.874]);
-    for (let j=0;j<6;j++) {
-      box(straw,.918,4.773-j*.071,-.935,2.029,.076,.115,0,-1.215);
+    if(skiff) {
+      for(const s of [-1,1]) box(oak,s*.61,.138,0,.23,.05,width*.92);
+      rod(beam,.041,[-1,.19,-.34],[1.23,.19,.19]);
+      return;
     }
-    box(rust,1.681,4.886,0,.809,.267,.047,.085,.12,-.068);
+
+    // Stern steering blade, tiller and the working end of the sweep.
+    rod(beam,.079,[-half*.76,.52,0],[-half-.39,-1.21-y,0]);
+    box(aged,-half-.26,-1-y,0,.49,.112,.31,0,0,.73);
+    const cabin=kind==='window' || kind==='cabin';
+    const hoodX=-length*.117, run=length*(cabin ? .64 : .41);
+    if (cabin) {
+      const eave=1.42;
+      for(const s of [-1,1]) {
+        const side=s*r*.76;
+        box(beam,hoodX,.69,side,run,1.38,.073);
+        box(oak,hoodX,.34,side+s*.043,run,.42,.069);
+        box(aged,hoodX,eave+.11,side*.6,run+.36,.093,r*.99,s*.22);
+        for(let i=0;i<=7;i++) {
+          const u=hoodX+run*(i/7-.5);
+          box(oak,u,eave/2,side+s*.08,.07,eave,.08);
+          if (i===7 || kind!=='window') continue;
+          const middle=u+run/14;
+          box(0x241a13,middle,.935,side+s*.047,run*.12,.647,.033);
+          box(aged,middle,.935,side+s*.076,run*.12,.038,.036);
+          box(aged,middle,.935,side+s*.076,.039,.647,.035);
+        }
+        box(aged,hoodX+s*run*.5,.68,0,.06,1.36,r*1.53);
+      }
+      for(let i=0;i<3;i++) drum(straw,hoodX+.462*(i-1),1.81,0,.392,width*.69,.392,PI/2);
+    } else {
+      // Split bamboo hoops under a woven mat. Leave the whole bow open
+      // for the crew on the rowing boats.
+      for(let j=0;j<9;j++) {
+        const a=(j-4)*PI/9;
+        const h=.14+cos(a)*r*.9, w=sin(a)*r*.9;
+        box(straw,hoodX,h,w,run,.042,r*.332,a);
+        for (const s of [-1,0,1]) box(aged,hoodX+s*run*.482,h+.022*cos(a),
+          w+.022*sin(a),.046,.045,r*.34,a);
+      }
+      for(const s of [-1,1]) drum(aged,hoodX,.216,s*.46*r,.56,.45,.56);
+    }
+    if(kind==='mast') {
+      const mast=length*.177, high=length*.59;
+      drum(oak,mast,high*.5,0,.134,high,.134);
+      for (const s of [-1,1]) {
+        for(const end of [-1,1]) rod(aged,.03,[mast,high*.956,0],
+          [end*half*.786,.24,s*.72*r]);
+        rod(aged,.028,[mast,high*.91,0],[mast-.35,.28,s*.85*r]);
+      }
+      rod(oak,.081,[mast,high*.81,-r],[mast,high*.86,r]);
+      drum(straw,mast,high*.834,0,.204,width,.204,PI/2);
+      box(rust,mast+.408,high-.167,0,.834,.276,.042,0,.18,-.07);
+    } else if(kind==='oar') {
+      for(let j=0;j<6;j++) box(aged,half-.93+j*.16,.19,0,.155,.091,r*1.31);
+      const pin=half-.168;
+      drum(oak,pin,.58,0,.102,.78,.102);
+      rod(oak,.079,[half-.37,1.01,.48],[half+1.32,-1.16-y,-.61]);
+      box(beam,half+1.19,-.97-y,-.51,.72,.079,.245,0,.57,-.738);
+    } else {
+      for(const s of [-1,1]) drum(oak,half*.61,.276,s*r*.384,.51,.542,.51);
+    }
+  }
+
+  // Vessel colours used to consume 53 draws per mooring from the same
+  // generator as the buildings. Preserve those historical offsets so that
+  // adding a boat or a timber cannot move any house, tree or obstacle.
+  function reserveMoorings(count) {
+    for (let i=0;i<53*count;i++) random();
   }
 
   function willow(x,z,h,small=false) {
@@ -659,6 +778,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   // Compressed street beyond the quay. The opening is lintelled, with an
   // earthen curtain wall and a tiled timber storey above the passage.
   function cityGate() {
+    registerRoof(30,'东角子门',4,10,40,PI);
     origin(4,40,PI);
     for (const s of [-1,1]) {
       block(s*47.1,0,90.3,5.16);
@@ -724,6 +844,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   }
 
   function wayside() {
+    registerRoof(10,'柳下茅店',-66,4.3,12,PI/2,1.8);
     origin(-66,12,PI/2);
     block(0,-3.51,6.46,.18);
     block(-1.51,1.1,2.96,1.39);
@@ -768,6 +889,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   // Two storeys, open frontage below the gallery, rolled blinds and a paired
   // bamboo frame. The coloured silk is tied to the frame, not to the roof.
   function wineHall() {
+    registerRoof(31,'彩楼欢门',10,6,56,-PI/2);
     origin(10,56,-PI/2);
     const silks = [rust,blue,straw];
     const screen = paint('cloth',0xe7d1a6,0xc9ad84);
@@ -869,7 +991,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
 
   // Low courtyard wings and farm buildings use the same pitch on both
   // sides. Vary the bay widths and front setbacks along each lane.
-  function dwelling(x,z,yaw,w,d,h,reed=false) {
+  function dwelling(x,z,yaw,w,d,h,reed=false,number) {
+    registerRoof(number,reed?'村舍':'瓦舍',x,h+d*(reed ? .31 : .204)+.105,z,yaw);
     origin(x,z,yaw);
     block(0,0,w+.08,d+.08);
     const wall=reed ? earthwork : plaster;
@@ -895,14 +1018,14 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     }
   }
 
-  function courtyard(x,z,w,d) {
+  function courtyard(x,z,w,d,number) {
     const span=w*.5;
     const h=2.82+random()*1.65;
-    dwelling(x,z-d*.5+2.75,0,w-1.72,4.66,h);
+    dwelling(x,z-d*.5+2.75,0,w-1.72,4.66,h,false,number);
     for(const s of [-1,1]) {
       const width=span-1.18;
       const u=x+s*(span-width*.5);
-      dwelling(x+s*(span-2.16),z+.99,-s*PI/2,d-9.23,3.39,h*.7+.69);
+      dwelling(x+s*(span-2.16),z+.99,-s*PI/2,d-9.23,3.39,h*.7+.69,false,number+(s<0?1:2));
       origin(u,z+d*.5-.61);
       block(0,0,width,.32);
       box(plaster,0,1.086,0,width,2.17,.32);
@@ -931,15 +1054,17 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       for (const [index,z] of [20.5,30.5,49.41,58.41,75.64,84.54,93.9].entries()) {
         if(s===1 && (index===2 || index===3)) continue;
         const x=4+s*(5.6+random()*.64);
-        riversideHouse(x,z,-s*PI/2,7.29+random()*.87,3.07+random()*2.82,flags[(index+(s+1))%3]);
+        riversideHouse(x,z,-s*PI/2,7.29+random()*.87,3.07+random()*2.82,flags[(index+(s+1))%3],(s<0?32:39)+index);
       }
       for (let i=0;i<4;i++) {
         const x = 4+s*(25.5+19.78*i);
-        courtyard(x,54.65,15.8+1.85*random(),15.27+2.78*random());
-        courtyard(x,80.12,15.65+2.14*random(),15.12+2.57*random());
-        dwelling(x,98.4,PI,10+random()*5,5.66,3.07+random()*2.01);
+        const base=(s<0?100:160)+12*i;
+        courtyard(x,54.65,15.8+1.85*random(),15.27+2.78*random(),base);
+        courtyard(x,80.12,15.65+2.14*random(),15.12+2.57*random(),base+3);
+        dwelling(x,98.4,PI,10+random()*5,5.66,3.07+random()*2.01,false,base+6);
         if(i<2 || s===1) {
-          courtyard(x,24.64,16.41,17.8);
+          courtyard(x,24.64,16.41,17.8,base+7);
+          registerRoof(base+10,'横街敞棚',x+4.52,2.43,70.47,PI);
           origin(x+4.52,70.47,PI);
           table(0,0,4.26,.76,.87);
           block(0,0,4.26,.76);
@@ -951,7 +1076,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       }
       for (const z of [16.98,35,45.28,71.55,89.08]) willow(4+s*4.09,z,5.11+random()*1.66,true);
       for (let i=0;i<3;i++) {
-        riversideHouse(5.8+s*5.28,-32.16-9.37*i,-s*PI/2,7.32,3.13+random()*1.97,flags[i]);
+        riversideHouse(5.8+s*5.28,-32.16-9.37*i,-s*PI/2,7.32,3.13+random()*1.97,flags[i],(s<0?46:49)+i);
       }
     }
   }
@@ -974,9 +1099,9 @@ export function buildQuay(THREE, scene, surfaces = {}) {
         for(const s of [-1,1]) box(earthwork,x+s*5.81,.075,z,.41,.15,depth+.482);
       }
     }
-    for(const [x,z,a] of [[-108,13.6,.1],[-92,12.04,PI],[-81,12.24,PI],[-51,12.1,PI],[-42,14.36,-PI/2],
-      [-88,-20.32,0],[-65,-20.12,0],[-56,-19.73,0],[-39,-20.75,.07]]) {
-      dwelling(x,z,a,6.48+random()*1.05,4.32,2.54+random()*.63,true);
+    for(const [i,[x,z,a]] of [[-108,13.6,.1],[-92,12.04,PI],[-81,12.24,PI],[-51,12.1,PI],[-42,14.36,-PI/2],
+      [-88,-20.32,0],[-65,-20.12,0],[-56,-19.73,0],[-39,-20.75,.07]].entries()) {
+      dwelling(x,z,a,6.48+random()*1.05,4.32,2.54+random()*.63,true,1+i);
     }
     for(const x of [-103,-86.4,-60.8,-46.8,-34.3]) {
       origin(x,10.05);
@@ -990,18 +1115,14 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       willow(x+1.82,-16.96,5.36+random()*2.45,true);
       if(i%2===0) willow(x-2.97,9.12,5.28+random(),true);
     }
-    for(const x of [-28.07,-19.19,-9.82,20.09,31.12,44.1,57.31,69.9,82.16]) {
-      dwelling(x,-39.8,0,8.11+random()*1.6,4.44,3.03+random()*1.52);
-      dwelling(x,-49.62,PI,6.22+random()*1.84,5.12,3.03+random());
+    for(const [i,x] of [-28.07,-19.19,-9.82,20.09,31.12,44.1,57.31,69.9,82.16].entries()) {
+      dwelling(x,-39.8,0,8.11+random()*1.6,4.44,3.03+random()*1.52,false,52+i*2);
+      dwelling(x,-49.62,PI,6.22+random()*1.84,5.12,3.03+random(),false,53+i*2);
     }
   }
 
   function wharves() {
-    for(const [x,z,a,cloth] of [
-      [-92,-10.2,.075,straw],[-64,-4.88,-.095,blue],[-48,-11.63,-.11,rust],
-      [-31.4,-4.56,.06,straw],[-21.4,-11.53,.108,straw],
-      [46.1,-11.64,.052,straw],[68.07,-5.03,-.06,rust],[84.2,-9.34,.161,blue]
-    ]) mooredBarge(x,z,a,cloth);
+    reserveMoorings(8);
     for(const x of [-62,-30,44,66]) {
       origin(x,-1.985);
       for(let j=0;j<11;j++) box(oak,j*.27-1.35,-.072,-1.43,.26,.115,3.24);
@@ -1017,8 +1138,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     }
     for(let i=0;i<7;i++) {
       const x=38.91+i*11.91;
-      dwelling(x,-21.23,0,9.3,5.46,3.8+random()*1.1);
-      dwelling(x,5.82,PI,8.73,5.03,3.4+random()*1.48);
+      dwelling(x,-21.23,0,9.3,5.46,3.8+random()*1.1,false,70+i*2);
+      dwelling(x,5.82,PI,8.73,5.03,3.4+random()*1.48,false,71+i*2);
       willow(x-4.81,-16.84,5.39+random(),true);
       willow(x+3.71,.22,4.7+random(),true);
     }
@@ -1028,24 +1149,26 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   bank(-15,1);
   bridge();
   barrow();
-  boat();
+  boat(boats.find(vessel=>vessel.kind==='bridge'));
   landing();
-  house(-3.35,2.62,PI/2,7.56,3.14,true);
-  for (const [x,z,w,h] of [
+  house(-3.35,2.62,PI/2,7.56,3.14,11,true);
+  for (const [i,[x,z,w,h]] of [
     [-20,-17.95,8,3.14],[-11.9,-18.18,6.24,4.84],[-4.61,-18.3,7.31,3.22],
     [.03,-24.33,5.82,3.9],[12.54,-21.83,7.7,4.7],[20.43,-17.92,7.14,3.32]
-  ]) house(x,z,0,w,h);
+  ].entries()) house(x,z,0,w,h,12+i);
   // The open street ends beyond the landing. Keep both bridge ramps accessible.
-  for (const [x,z,angle,w,h,cloth] of [
+  for (const [i,[x,z,angle,w,h,cloth]] of [
     [27.4,-18.14,0,7.742,5.149,blue],[30.12,-24.1,0,7.14,3.18,straw],
     [20.54,-24.56,0,7.668,5.416,rust],[-18.3,-24.86,0,7.961,4.926,blue],
     [13.835,1.884,PI,7.374,3.56,rust],[22.168,2.51,PI,7.747,5.42,straw],
     [29.582,1.696,PI,6.241,3.272,blue],[-15.43,10.87,PI,8.411,4.957,straw],
     [-24.76,10.81,PI,7.66,3.016,blue],[-3.649,12.69,PI/2,6.45,4.721,blue],
     [11.234,12.273,-PI/2,8.564,3.42,straw]
-  ]) riversideHouse(x,z,angle,w,h,cloth);
-  mooredBarge(19.683,-12.768,.057,straw);
-  mooredBarge(26.932,-5.116,-.106,blue);
+  ].entries()) riversideHouse(x,z,angle,w,h,cloth,18+i);
+  const shoreSeed=seed;
+  for(const vessel of boats) if(vessel.kind!=='bridge') mooredBarge(vessel);
+  seed=shoreSeed;
+  reserveMoorings(2);
   for (const [x,z,h] of [
     [-17,-16.87,6.4],[-8.52,-16.95,5.8],[.34,-16.92,5.33],[9.8,-16.91,5.97],
     [16.9,-16.92,7.1],[-3.84,-24,7.7],[3.1,-28,9.81],[16.73,-28,8.64],
@@ -1112,6 +1235,24 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       const z=i*13.68-70+random()*7;
       if (z< -20 || z>4) grove(side*(126+random()*6),z,4+i%5);
     }
+  }
+  // Keep the addition after the seeded backdrop so it cannot move existing
+  // courtyards, trees or obstacles. A service lane separates the two rows.
+  for (const {number,x,width} of quayRow) {
+    riversideHouse(x,-27,0,width,2.52+width*.104,number%2 ? straw : blue,number);
+  }
+  // A level timber crossing before the gate. Leave the central cartway
+  // continuous with the ground, with collidable rails on both edges.
+  origin(4,29.8);
+  registerRoof(93,'城前栏桥',4,.04,29.8,PI);
+  for (let i=-10;i<=10;i++) box(oak,0,.014,i*.317,5.82,.048,.309);
+  for (const s of [-1,1]) {
+    block(s*2.81,0,.15,6.58);
+    for (let j=-3;j<=3;j++) {
+      box(beam,s*2.81,.54,j*1.08,.145,1.08,.145);
+      box(oak,s*2.81,1.1,j*1.08,.193,.08,.193);
+    }
+    for (const y of [.31,.58,.92]) box(aged,s*2.81,y,0,.116,.096,6.6);
   }
   // Each spatial group shares one draw per geometry and material.
   const materials = new Map();

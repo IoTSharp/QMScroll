@@ -1,4 +1,5 @@
-import { makeHead } from './heads.js';
+import { makeHead, travellerGeometry } from './heads.js';
+import { figures } from './figures.js';
 
 const { sin, cos, PI, abs, atan2, max, min } = Math;
 const TAU = PI * 2;
@@ -211,17 +212,14 @@ export function buildCitizens(T,scene,surfaces={}) {
     street(-40,-15.88,2,-15.88,.293,10,.69,4),
     street(9,-15.88,44,-15.88,.293,9,.74,12)
   ];
-  const standing = [
-    [-65.82,13.2,1.6,'vendor'],[-64.15,12.83,-1.3,'woman'],
-    [6.53,-6.28,-1.94,'vendor'],[6.83,-6.96,-.53,'woman'],
-    [6.67,-11.25,-1.59,'elder'],[2.44,36.7,2.5,'guard'],[5.61,36.7,-2.6,'guard'],
-    [6.53,55.3,-.53,'woman'],[6.18,56.11,2.78,'vendor'],[1.82,60.33,1.34,'elder']
-  ];
   const people=[];
   function person(job,opts) {
     const i=people.length, female=job==='woman', old=job==='elder';
     const dye=job==='guard' ? 0x393e45 : dyes[i*5%dyes.length];
-    people.push({...opts,job,face:(female && surfaces.women ? 'woman' : 'man')+(old ? 1 : (i*13+1)%3),
+    const portrait=job==='guard'?0:old?1:job==='carrier'||opts.aboard?2:null;
+    const face=surfaces.travellers && portrait!==null ? 'traveller'+portrait :
+      (female && surfaces.women ? 'woman' : 'man')+(old ? 1 : (i*13+1)%3);
+    people.push({...opts,job,face,
       cap:female ? 'knot' : job==='guard' ? 'guard' : job==='camel' || i%6===1 ? 'hat' : 'wrap',
       dye:new T.Color(dye).multiplyScalar(1.32), scale:(female?.91:old?.94:1)+.043*sin(i*4),seed:i*2.4});
   }
@@ -231,10 +229,10 @@ export function buildCitizens(T,scene,surfaces={}) {
         : (ri===2 || ri===3) && j%13===3 ? 'cart'
         : ['worker','woman','carrier','elder','woman','worker','vendor'][people.length%7];
       const offset=route.phase+(j+.178*sin(j*7.81))*route.lap/route.count;
-      person(job,{route,offset,ri});
+      person(job,{route,offset,ri,id:'C'+(ri+1)+'-'+String(j+1).padStart(2,'0')});
     }
   });
-  for(const [x,z,yaw,job] of standing) person(job,{x,z,yaw,y:heightAt(z)});
+  for(const figure of figures) person(figure.job,figure);
   const group = new T.Group();
   group.name='汴京行旅';
   const batches=new Map();
@@ -251,7 +249,15 @@ export function buildCitizens(T,scene,surfaces={}) {
   const part=(id,build,map)=>batch(id,model(T,build),surfaces[map]);
   wardrobe(part);
   freight(part);
+  // Beyond street distance draw a single tinted silhouette per pedestrian.
+  part('distant',(s,o)=>{
+    s(0xfff9eb,[[.18,.23,.16],[1,.205,.16],[1.32,.303,.16],[1.46,.095,.09]],7);
+    o(0xffdec3,0,1.55,0,.104,.15,.118,6);
+    o(0x463931,0,1.67,0,.117,.08,.131,6);
+    for(const side of [-1,1]) s(0x514942,[[0,.066,.095,side*.1],[.32,.08,.09,side*.1]],5);
+  });
   for(const [i,role] of ['vendor','boatman','porter'].entries()) {
+    if(surfaces.travellers) batch('traveller'+i,travellerGeometry(T,i),surfaces.travellers);
     const face=makeHead(T,role,surfaces,true).children[0].geometry;
     batch('man'+i,face,surfaces.faces);
     if(surfaces.women) {
@@ -282,9 +288,12 @@ export function buildCitizens(T,scene,surfaces={}) {
     mesh.setMatrixAt(mesh.count++,matrix);
   }
 
-  const camel={};
+  const camel={}, forward=new T.Vector3();
   function update(seconds,camera) {
     for(const mesh of batches.values()) mesh.count=0;
+    if(camera) camera.getWorldDirection(forward);
+    const slope=camera ? Math.tan(camera.fov*Math.PI/360)/camera.zoom : 0;
+    const cone=1/Math.sqrt(1+slope*slope*(1+(camera?.aspect??1)**2));
     for(const citizen of people) {
       const {route,job,scale,seed,dye}=citizen;
       // A brief stop every 16 s. All members of a lane share its clock so
@@ -306,7 +315,18 @@ export function buildCitizens(T,scene,surfaces={}) {
         }
       }
       const {x,y,z,yaw}=citizen;
-      if(camera && (x-camera.position.x)**2+(z-camera.position.z)**2>115**2) continue;
+      const dx=x-(camera?.position.x??0), dz=z-(camera?.position.z??0);
+      const dy=y+.9-(camera?.position.y??0);
+      const distance2=dx*dx+dz*dz+dy*dy;
+      if(camera && dx*dx+dz*dz>115**2 && camera.position.y<55) continue;
+      // Keep silhouettes in the sun and river passes even when the viewer
+      // faces away. Never drop the camel or a cart attached to an actor.
+      const facing=dx*forward.x+dy*forward.y+dz*forward.z;
+      if(camera && (distance2>25**2 || facing+3<Math.sqrt(distance2)*cone)
+          && job!=='camel' && job!=='cart') {
+        draw('distant',local(root,null,x,y,z,0,yaw,0,scale),dye);
+        continue;
+      }
       const phase=travel*TAU/(1.22*scale)+seed;
       const walking=route ? min(1,remainder*3,max(0,14-remainder)*3) : 0;
       const isCart=job==='cart', loaded=isCart || job==='carrier';
@@ -363,5 +383,5 @@ export function buildCitizens(T,scene,surfaces={}) {
     }
   }
   update(0);
-  return {update,count:people.length};
+  return {update,count:people.length,people};
 }

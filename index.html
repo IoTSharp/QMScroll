@@ -9,6 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='3' fill='%23a43620'/%3E%3Ctext x='5' y='30' fill='%23fff5db' font-size='30'%3E宋%3C/text%3E%3C/svg%3E" />
     <link rel="preload" as="image" href="./assets/field.png" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./atlas.css" />
   </head>
   <body>
     <main class="app-shell">
@@ -165,6 +166,9 @@
             <div class="flight-height"><span id="altitude"></span><button data-motion="e" title="上升 E" aria-label="上升">↑</button><button data-motion="q" title="下降 Q" aria-label="下降">↓</button></div>
           </div>
           <aside class="locator">
+            <button class="utility" id="atlas-toggle" aria-controls="scroll-atlas" aria-expanded="false" title="原卷对照（G）" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM3 3h4M3 21h4M17 3h4M17 21h4M8 15l3-4 2 2 2-3 2 5"/></svg>原卷对照
+            </button>
             <button id="world-map-toggle" aria-expanded="false" aria-controls="world-map" title="舆图 M">
               <svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zm6-2v15m8-12v15"/></svg>舆图
             </button>
@@ -179,7 +183,7 @@
             <p>拖动环视，滚轮调整视野。选择下方地名可飞往该处。点舆图可以选择任意位置。</p>
             <p><kbd>W A S D</kbd> 移动　<kbd>Shift</kbd> 加速　<kbd>方向键</kbd> 转向</p>
             <p><kbd>E</kbd> 升高　<kbd>Q</kbd> 降低　<kbd>F</kbd> 切换步行与飞行</p>
-            <p><kbd>M</kbd> 舆图　<kbd>R</kbd> 回到桥市　<kbd>H</kbd> 隐藏界面</p>
+            <p><kbd>G</kbd> 原卷对照　<kbd>M</kbd> 舆图　<kbd>R</kbd> 回到桥市　<kbd>H</kbd> 隐藏界面</p>
             <p>移动或拖动画面可接管自动飞览。步行沿街道与桥面行进，起飞后可越过屋脊。按 Esc 返回图鉴。</p>
             <small>依画意重构 · 距离与方位经压缩编排</small>
           </div>
@@ -190,6 +194,50 @@
             <output for="tour-time"></output>
           </div>
           <button id="show-hud" hidden>显示界面</button>
+          <div id="atlas-pin" hidden></div>
+          <aside id="scroll-atlas" hidden aria-label="原卷与三维对照">
+            <header>
+              <h3>原卷对照</h3>
+              <button id="atlas-export" title="保存所有原图落点、三维位置和关联编号为 JSON">导出坐标</button>
+              <button id="atlas-near" title="查找相机脚下最近的画中地点">查附近</button>
+              <button id="atlas-close" aria-label="收起原卷">×</button>
+            </header>
+            <div class="atlas-filters">
+              <select id="atlas-type" aria-label="对照类别">
+                <option value="">全卷</option><option value="B">建筑</option><option value="S">船只</option>
+                <option value="G">人物组</option><option value="P">人物</option><option value="R">街道</option>
+                <option value="U">待核建筑</option><option value="C">流动行人</option>
+              </select>
+              <input id="atlas-query" type="search" maxlength="48" autocomplete="off" aria-label="查找编号或名称" placeholder="查编号、地名或人物">
+            </div>
+            <div class="atlas-scroll">
+              <canvas id="atlas-image" aria-label="北宋张择端《清明上河图》局部，可拖动、滚轮缩放或点标记定位"></canvas>
+              <span id="atlas-empty" hidden>尚未绑定原图坐标</span>
+              <div class="atlas-tools">
+                <button id="atlas-marks" aria-pressed="true">标记</button>
+                <button id="atlas-minus" aria-label="缩小原卷">−</button>
+                <button id="atlas-plus" aria-label="放大原卷">＋</button>
+              </div>
+            </div>
+            <div class="atlas-scale"><span>卷尾</span><input type="range" min="0" max="38414" step="1" id="atlas-range" aria-label="原卷横向位置，卷首在右"><span>卷首</span></div>
+            <div class="atlas-pager">
+              <button id="atlas-prev" aria-label="上一处">‹</button>
+              <select id="atlas-result" aria-label="选择原卷编号"></select>
+              <output id="atlas-count"></output>
+              <button id="atlas-next" aria-label="下一处">›</button>
+            </div>
+            <div id="atlas-info">
+              <div class="atlas-data"><strong id="atlas-level"></strong><span id="atlas-pixel"></span></div>
+              <div id="atlas-xyz"></div>
+              <div id="atlas-members"></div>
+              <p id="atlas-note"></p>
+            </div>
+            <div class="atlas-go">
+              <button id="atlas-flight">飞往此处</button>
+              <button id="atlas-land">就近步行</button>
+            </div>
+            <footer>张择端 · 北宋本　<a href="https://commons.wikimedia.org/wiki/File:Alongtheriver_QingMing.jpg" target="_blank" rel="noopener">图版来源 ↗</a>　距离与身份为推演</footer>
+          </aside>
           <nav class="stage3d-footer" aria-label="三维游览位置">
             <div class="destinations">
               <button data-view="panorama">全卷</button><button data-view="field">郊野</button>

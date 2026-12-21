@@ -1,4 +1,6 @@
 import { bounds, clamp, district, journey, land, move, tourDuration, tourPose, views } from './navigation.js';
+import { atlasPanel } from './atlas-panel.js';
+import { makeAtlas, targetPose } from './atlas.js';
 
 const $ = selector => document.querySelector(selector);
 const shell = $('.stage3d-shell');
@@ -14,6 +16,35 @@ const destinations = [...document.querySelectorAll('[data-view]')];
 let pose = [...views.aerial[1]], focus = 'aerial', walking = false, zoom = 1;
 let camera, walls=[], active=false, drag, stick=[0,0], motion, tour, hideAt=0, stamp=0;
 let moved = true, changedMode = true;
+let atlas;
+
+export function setupAtlas(T,cam,buildings,people) {
+  atlas=atlasPanel(T,makeAtlas(buildings,people),cam,visit,release);
+}
+export function updateAtlas(now) { atlas?.update(now); }
+function visit(entry,walk) {
+  if(!active||!entry) return;
+  release();
+  tour=focus=null;
+  zoom=1;
+  walking=walk;
+  motion=journey(pose.slice(),targetPose(entry,walk,walls));
+  chart.hidden=help.hidden=true;
+  $('#world-map-toggle').setAttribute('aria-expanded',false);
+  sync();
+  canvas.focus({preventScroll:true});
+  announce(entry.id+' · '+entry.name+(walk?' · 就近落脚':''));
+}
+function toggleAtlas() {
+  if(!atlas || !active) return;
+  if(!atlas.open) {
+    if(tour) interrupt();
+    chart.hidden=help.hidden=true;
+    $('#world-map-toggle').setAttribute('aria-expanded',false);
+  }
+  atlas.toggle();
+}
+$('#atlas-toggle').onclick=toggleAtlas;
 
 function announce(text) {
   status.style.opacity=1;
@@ -38,6 +69,8 @@ function sync() {
 
 function interrupt() {
   if (!motion && !tour && !focus) return;
+  // Taking control mid-descent must not leave a walking camera in the air.
+  if(motion && walking) pose=land(pose,walls);
   focus=null;
   motion=tour=null;
   status.style.opacity=0;
@@ -71,6 +104,7 @@ function setWalking(enable) {
 }
 
 function toggleTour() {
+  atlas?.toggle(false);
   if(tour) { interrupt(); return; }
   walking=false;
   zoom=1;
@@ -141,6 +175,17 @@ function drawMap() {
   ctx.strokeStyle='#f0dfb2';ctx.fillStyle='#392c1b';
   for (const [name,u,v] of [['郊野',-79,18],['虹桥',12,-6],['东角子门',9,39],['市肆',7,65],['汴河',-65,-8]]) {
     ctx.strokeText(name,x(u),y(v));ctx.fillText(name,x(u),y(v));
+  }
+  const target=atlas?.selected;
+  if(target) {
+    ctx.strokeStyle='#942f18';ctx.lineWidth=2;
+    if(target.path) {
+      ctx.beginPath();
+      for(const [u,v] of target.path) ctx.lineTo(x(u),y(v));
+      ctx.stroke();
+    }
+    const [u,,v]=target.world;
+    ctx.beginPath();ctx.arc(x(u),y(v),5,0,Math.PI*2);ctx.stroke();
   }
   ctx.translate(x(pose[0]),y(pose[2]));ctx.rotate(pose[3]);
   ctx.fillStyle='#a32e14';ctx.strokeStyle='#fff0cc';ctx.lineWidth=1.5;
@@ -228,10 +273,13 @@ const movement=['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrow
 window.addEventListener('keydown',event=>{
   if (!active || event.altKey || event.metaKey) return;
   const key=event.key.toLowerCase();
+  if(key!=='escape' && event.target.closest?.('#scroll-atlas') &&
+      (event.target.matches('input,select')||key===' '||key==='enter')) return;
   if (key==='escape') {
     if (!help.hidden) toggleHelp();
     else if (!chart.hidden) toggleMap();
     else if (shell.classList.contains('clean')) toggleHud();
+    else if(atlas?.open) toggleAtlas();
     else if(tour) interrupt();
     else return;
   } else if (key==='?') toggleHelp();
@@ -244,6 +292,7 @@ window.addEventListener('keydown',event=>{
     if(key==='h') toggleHud();
     else if(key==='r') gotoView('aerial');
     else if(key==='m') toggleMap();
+    else if(key==='g') toggleAtlas();
     else if(key==='f') setWalking(!walking);
     else if(key==='t') toggleTour();
     else return;
@@ -276,6 +325,7 @@ export function begin(cam,obstacles,key) {
   canvas.focus({preventScroll:true});
 }
 export function end() {
+  atlas?.toggle(false);
   release(); active=false;
   shell.classList.remove('clean');
   $('#show-hud').hidden=true;
