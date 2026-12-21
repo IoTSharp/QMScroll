@@ -141,16 +141,6 @@ kbd { padding: 3px 6px; background: #ffffff12; }
 .focus-tags a { align-self: center; color: var(--gold); font-size: 13px; text-underline-offset: 3px; }
 .stage3d-shell { width: 100%; height: 100%; position: relative; background: #1e211e; }
 .stage3d-viewport, #scene3d-canvas { width: 100%; height: 100%; display: block; }
-.stage3d-topbar, .stage3d-footer { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 20px var(--pad); gap: 15px; z-index: 1; }
-.stage3d-topbar { top: 0; background: linear-gradient(#15160fd9,transparent); }
-.stage3d-topbar h3, .stage3d-topbar p { margin: 0; font-size: 22px; letter-spacing: .1em; }
-.stage3d-topbar p { font-size: 12px; margin-top: 7px; }
-.stage3d-topbar .close-button { position: static; width: 38px; height: 38px; background: #19180e7d; }
-.stage3d-action { margin-left: auto; padding: 9px 15px; border: 1px solid #ecd3ad8a; border-radius: 22px; font-size: 13px; background: #21190f7d; }
-#stage3d-status { position: absolute; bottom: 93px; left: 50%; transform: translateX(-50%); background: #221f18ad; width: max-content; max-width: 92%; pointer-events:none; padding: 9px 16px; font-size: 14px; }
-.stage3d-footer { bottom: 0; padding-top: 40px; justify-content: center; background: linear-gradient(transparent,#100f0aec); }
-.stage3d-footer button { padding: 10px 14px; border-bottom: 2px solid transparent; }
-.stage3d-footer button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 880px) {
   .brand-era, .marker span { display: none; }
@@ -191,10 +181,6 @@ kbd { padding: 3px 6px; background: #ffffff12; }
   .map-connector { display: none; }
   .map-strip button { display: grid; grid-template-columns: 94px 1fr; column-gap: 12px; align-items: center; }
   .map-strip button > span { grid-row: span 2; margin: 0; height: 58px; }
-  .stage3d-footer { gap: 0; justify-content: space-around; padding: 20px 6px; }
-  .stage3d-footer button { font-size: clamp(11px,3.15vw,14px); padding: 9px 3px; }
-  .stage3d-topbar { gap: 8px; }
-  .stage3d-topbar p { font-size: 10px; }
   #detail-canvas { height: 230px; }
   .toast { bottom: 30%; width: max-content; max-width: 90%; }
 }
@@ -216,3 +202,88 @@ kbd { padding: 3px 6px; background: #ffffff12; }
   .zoom button { width: 25px; }
 }
 [hidden] { display: none !important; }
+
+/* Continuous Bianjing scene. Keep all controls clear of the camera surface. */
+.stage3d-overlay { background: #222417; backdrop-filter:none; }
+.stage3d-topbar, .stage3d-footer { position:absolute; right:0; left:0; display:flex; padding: 24px var(--pad); pointer-events:none; }
+.stage3d-topbar { top:0; justify-content:space-between; align-items:center; padding-bottom:52px; background:linear-gradient(#151710af,transparent); }
+.stage3d-topbar .top-actions, .destinations { pointer-events:auto; }
+.stage3d-topbar h3 { font:600 25px/1.15 KaiTi,var(--serif); margin:0; letter-spacing:.13em; }
+.stage3d-topbar p { font-size:13px; margin:5px 0 0; color:#ffedc7; letter-spacing:.13em; }
+.stage3d-topbar #tour { color:#342615; background:#f4dfb4; border-color:#faeace; }
+.stage3d-topbar #tour:hover { background:#ffeec9; }
+#tour[aria-pressed=true] svg { display:none; }
+#world-help { font: 19px Georgia,serif; }
+#enable-3d-audio[aria-pressed=true] { color:#3f301a; background:var(--gold); }
+#stage3d-status { position:absolute; bottom:132px; left:50%; transform:translateX(-50%); padding:9px 17px; font-size:14px; background:#171811b5; border-radius:3px; text-align:center; pointer-events:none; width:max-content; max-width:82%; transition:opacity .48s; }
+.stage3d-shell.loading .stage3d-viewport { background:linear-gradient(#1e1b14aa,#080d0bd6),url('./assets/bridge.png') center / cover; }
+.stage3d-shell.loading .stage3d-viewport canvas { opacity:0; }
+.stage3d-shell.loading #stage3d-status { top:50%; bottom:auto; letter-spacing:.16em; }
+.stage3d-footer { bottom:0; flex-direction:column; padding:55px var(--pad) 20px; align-items:center; gap:12px; background:linear-gradient(transparent,#0e100bda); }
+.destinations { display:flex; max-width:100%; overflow-x:auto; scrollbar-width:none; white-space:nowrap; gap:clamp(14px,2.35vw,45px); }
+.destinations i { align-self:center; flex:none; height:16px; width:1px; background:#fff6da66; }
+.destinations button { padding:12px 0; letter-spacing:.09em; border-bottom:2px solid transparent; font-size:16px; text-shadow:0 1px 4px #000; }
+.destinations button[aria-pressed=true] { color:#ffdf9e; border-bottom-color:#ffdf9e; }
+.flight-hint { font-size:12px; letter-spacing:.08em; color:#fff3dace; }
+.flight-mode, .locator { position:absolute; top:97px; display:flex; flex-direction:column; gap:10px; }
+.flight-mode { left:var(--pad); align-items:flex-start; }
+.locator { right:var(--pad); align-items:flex-end; }
+.travel-tabs, .flight-height, #world-map-toggle, #world-map, .joystick, #flight-help, #show-hud {
+  color:#fff2d8; border:1px solid #fff3da57; background:#171910ac; backdrop-filter:blur(12px); border-radius:24px; font-size:14px;
+}
+.travel-tabs, .flight-height, #world-map-toggle { display:flex; align-items:center; }
+.travel-tabs { padding:3px; }
+.travel-tabs button { border-radius:18px; padding:6px 16px; }
+.travel-tabs button[aria-pressed=true] { background:#efdbb3; color:#382713; }
+.flight-height { padding-left:13px; font:12px var(--mono); }
+.flight-height button { display:grid; place-items:center; width:34px; height:36px; font:18px var(--serif); touch-action:none; }
+.flight-height button:active { color:var(--gold); }
+#altitude { min-width:45px; }
+#world-map-toggle { gap:7px; padding:8px 15px; }
+#world-map { padding:12px; max-width:calc(100vw - 2*var(--pad)); border-radius:5px; }
+#world-map canvas { width:280px; max-width:100%; height:auto; cursor:crosshair; display:block; }
+#world-map p { text-align:center; font-size:12px; color:#f2d5a6; margin:10px 0 0; }
+#flight-help { position:absolute; z-index:3; top:50%; left:50%; transform:translate(-50%,-50%); width:min(470px,92vw); max-height:86dvh; overflow:auto; border-radius:5px; padding:25px 31px; background:#171c16ee; line-height:1.7; }
+#flight-help h3 { font-size:22px; margin:0; }
+#flight-help small { color:var(--gold); }
+#show-hud { position:absolute; top:14px; right:15px; padding:7px 14px; opacity:.43; }
+.stage3d-shell.clean > :not(.stage3d-viewport):not(#show-hud), .clean #stage3d-status { display:none; }
+#tour-progress { position:absolute; z-index:2; left:50%; transform:translateX(-50%); bottom:23px; display:flex; gap:12px; padding:4px 12px; font-size:12px; align-items:center; border-radius:24px; background:#1e1b10be; }
+#tour-progress input { width:min(38vw,370px); accent-color:var(--gold); cursor:pointer; }
+#tour-progress output { font:11px var(--mono); }
+#tour-progress:not([hidden]) ~ .stage3d-footer .flight-hint { visibility:hidden; }
+.joystick { position:absolute; left:var(--pad); bottom:109px; display:none; width:98px; height:98px; border-radius:50%; touch-action:none; }
+.joystick i { position:absolute; left:29px; top:29px; width:38px; height:38px; background:#ffe8bfa3; border-radius:50%; pointer-events:none; }
+@media (pointer:coarse), (max-width:740px) {
+  .joystick { display:block; }
+  .flight-height button { width:39px; height:40px; }
+  .flight-hint { display:none; }
+  #tour-progress { bottom:9px; white-space:nowrap; }
+  #tour-progress:not([hidden]) ~ .stage3d-footer { padding-bottom:39px; }
+  .locator:has(#world-map:not([hidden])) { z-index:2; }
+  .stage3d-footer { padding:40px 14px 12px; }
+  .destinations { gap:23px; }
+  .destinations button { font-size:14px; }
+  #stage3d-status { bottom:84px; font-size:12px; max-width:calc(100% - 46px); }
+}
+@media (max-width:740px) {
+  .stage3d-topbar { padding:18px 14px 48px; }
+  .stage3d-topbar h3 { font-size:18px; }
+  .stage3d-topbar p { font-size:11px; }
+  .stage3d-topbar .utility { padding:0 9px; }
+  .flight-mode,.locator { top:78px; }
+  .travel-tabs button { padding:5px 12px; }
+  .flight-height { padding-left:10px; }
+  .flight-height button { width:31px; }
+  #world-map-toggle { font-size:12px; padding:7px 11px; }
+  .joystick { bottom:134px; }
+}
+@media (max-width:430px) {
+  .stage3d-topbar .seal { display:none; }
+  .stage3d-topbar .top-actions { gap:4px; }
+  .stage3d-topbar .icon-button { width:30px; min-height:31px; }
+  .stage3d-topbar .utility { padding:0 7px; }
+}
+@media (max-width:355px) {
+  #enable-3d-audio {display:none;}
+}

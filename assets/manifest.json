@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "project": "QMScroll",
-  "phase": "05-bianjing",
+  "phase": "06-continuous-city",
   "notes": "以故宫藏品说明为分段依据。场景、服色、面貌与动作均为创作复原。只使用本项目制作的画面和网格，未引入外部角色或故宫扫描。",
   "generation": {
     "provider": "https://sonnet.vip/v1",
@@ -60,6 +60,14 @@
       "prompt": "assets/prompts/masonry.txt",
       "width": 1254,
       "height": 1254
+    },
+    {
+      "id": "women",
+      "title": "青年、中年、老年女性面部",
+      "path": "assets/women.png",
+      "prompt": "assets/prompts/women.txt",
+      "width": 2172,
+      "height": 724
     }
   ],
   "characters": [
@@ -108,11 +116,16 @@
     "units": "metre",
     "license": "project-authored mesh",
     "views": [
+      "panorama",
       "field",
-      "quay",
+      "river",
+      "aerial",
       "bridge",
+      "quay",
+      "shop",
       "gate",
-      "shop"
+      "market",
+      "street"
     ]
   },
   "materials": [
@@ -195,5 +208,13 @@
     "https://zh.wikisource.org/wiki/營造法式/第五卷",
     "https://zh.wikisource.org/wiki/營造法式/第六卷",
     "https://zh.wikisource.org/wiki/營造法式/第十三卷"
-  ]
+  ],
+  "citizens": {
+    "path": "citizens.js",
+    "faces": [
+      "faces",
+      "women"
+    ],
+    "motion": "procedural gait and routes"
+  }
 }

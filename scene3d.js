@@ -1,3 +1,5 @@
+import { buildCitizens } from './citizens.js';
+import { begin, end, updateCamera, position } from './roam.js';
 import { buildQuay } from './architecture.js';
 import { makeActor } from './costume.js';
 import { makeHead } from './heads.js';
@@ -5,54 +7,7 @@ import { makeHead } from './heads.js';
 const canvas = document.querySelector('#scene3d-canvas');
 const status = document.querySelector('#stage3d-status');
 const audioButton = document.querySelector('#enable-3d-audio');
-const state = { opened: false, frame: 0, yaw: 0, pitch: 0, zoom: 1, view: 'quay' };
-
-// Aim point and camera displacement, in metres. Shots share the same scene.
-const views = {
-  field:   [[-20,1.74,10.2], [7.85,.4,1.1], '草苫层层压住屋面，檐下的青布帘招呼着过路人。'],
-  gate:    [[3.25,4.44,17], [.55,-1,-19.85], '穿过木梁承托的门洞，能看见城楼下的另一排铺面。'],
-  quay:    [[.33,1.1,-1.1], [-.19,1.55,7.26], '酒肆临水，沿岸可见泊船的木桩和卸货的栈台。'],
-  bridge:  [[5.35,1.08,-8.5], [-12.8,2.89,5.85], '上土桥以巨木交搭成拱，河中不立桥柱。'],
-  shop:    [[-3.32,2.16,2.53], [8.3,.34,2.85], '从檐下看椽子和直棂窗，屋面由檐向脊渐陡。'],
-  vendor:  [[-1.29,1.34,.37], [.61,.15,1.31], '赭衣小贩一手提壶，另一手向行人招呼。'],
-  boatman: [[2.25,1.06,-8.46], [-.49,.14,1.91], '艄公两手握篙，竹笠下的视线朝向桥孔。'],
-  porter:  [[.52,1.25,-.26], [-.39,.18,1.81], '货郎束紧腰带，提着编篮，衣襟掩向右侧。']
-};
-
-function pointCamera() {
-  if (!state.camera) return;
-  const { T, camera, view, yaw, pitch, zoom } = state;
-  const [target, offset] = views[view];
-  const aim = new T.Vector3(...target);
-  const sun = state.sun;
-  if (view==='gate' || view==='field') sun.target.position.copy(aim);
-  else sun.target.position.set(0,0,-4);
-  sun.position.set(8,12,view==='gate' ? -9 : 6).add(sun.target.position);
-  state.renderer.shadowMap.needsUpdate = true;
-  const orbit = new T.Spherical().setFromVector3(new T.Vector3(...offset));
-  orbit.theta += view==='field' ? T.MathUtils.clamp(yaw,-.36,.75) : yaw;
-  orbit.phi = T.MathUtils.clamp(orbit.phi + pitch, .47, 1.65);
-  const far = ['gate','field','quay','shop','bridge'].includes(view);
-  // Use the lens for zoom so a portrait viewport or zooming out never
-  // moves the camera behind a tree, through the roof or into the wall.
-  camera.zoom = 1 / (zoom * (camera.aspect < 1 ? (far ? 1.45 : 1.18) : 1));
-  camera.updateProjectionMatrix();
-  camera.position.setFromSpherical(orbit).add(aim);
-  camera.position.y = Math.max(camera.position.y, .28);
-  camera.lookAt(aim);
-  state.reflectionDirty = true;
-}
-
-function selectView(key) {
-  state.view = views[key] ? key : 'quay';
-  state.yaw = state.pitch = 0;
-  state.zoom = 1;
-  document.querySelectorAll('[data-view]').forEach(button => {
-    button.setAttribute('aria-pressed', button.dataset.view === state.view);
-  });
-  if (state.camera) status.textContent = views[state.view][2];
-  pointCamera();
-}
+const state = {opened:false,frame:0,seconds:0};
 
 function resize() {
   if (!state.renderer || !state.opened) return;
@@ -61,7 +16,7 @@ function resize() {
   state.renderer.setSize(width, height, false);
   state.camera.aspect = width / height;
   state.camera.updateProjectionMatrix();
-  pointCamera();
+  if (state.opened) state.reflectionDirty = updateCamera(0,performance.now(),true);
 }
 
 function sliceAtlas(T, image, col, row) {
@@ -82,15 +37,15 @@ async function loadSurfaces(T) {
   const manifest = await response.json();
   const loader = new T.TextureLoader();
   const atlases = {};
-  await Promise.all(['materials','faces','masonry'].map(async id=>{
+  await Promise.all(['materials','faces','women','masonry'].map(async id=>{
     const {path,width,height} = manifest.images.find(image=>image.id===id);
     const texture = await loader.loadAsync(path);
     if (texture.image.width!==width || texture.image.height!==height) throw new Error('图集尺寸变化，请核对贴图坐标 '+path);
     atlases[id] = texture;
   }));
-  const {faces} = atlases;
-  faces.colorSpace = T.SRGBColorSpace;
-  const maps = {faces};
+  const {faces,women} = atlases;
+  faces.colorSpace = women.colorSpace = T.SRGBColorSpace;
+  const maps = {faces,women};
   for (const {id,atlas,quadrant} of manifest.materials) {
     maps[id] = sliceAtlas(T,atlases[atlas].image,quadrant%2,quadrant>>1);
   }
@@ -99,7 +54,7 @@ async function loadSurfaces(T) {
   earthwork.repeat.set(2,2);
   grass.repeat.set(1,7);
   atlases.masonry.dispose();
-  earth.repeat.set(25,12);
+  earth.repeat.set(84,38);
   tile.repeat.set(5,1);
   cloth.repeat.set(2,2);
   atlases.materials.dispose();
@@ -115,6 +70,60 @@ async function loadSurfaces(T) {
   return {...maps,plaster};
 }
 
+// Soil, trampled paths and vegetation share the same world coordinates as
+// the architecture. Vertex weights feather the roadside rather than placing
+// a second flat road or grass plane on top of the pavement.
+function buildBanks(T, scene, surfaces) {
+  const material=new T.MeshStandardMaterial({map:surfaces.earth,roughness:.96});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.meadow={value:surfaces.grass};
+    shader.vertexShader='attribute float growth; varying float verge; varying vec2 landUV;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        verge=growth;
+        landUV=position.xy;
+      `);
+    shader.fragmentShader='uniform sampler2D meadow; varying float verge; varying vec2 landUV;\n'+
+      shader.fragmentShader.replace('#include <map_fragment>',`
+        vec3 soil=texture2D(map,landUV*.34).rgb;
+        vec3 grass=texture2D(meadow,landUV*.43).rgb;
+        float noise=sin(landUV.x*.58+landUV.y*.33)+sin(landUV.y*1.13);
+        float patchiness=texture2D(map,landUV*.009).g-.33;
+        float cover=smoothstep(.12,.96,verge+noise*.035+(grass.g-.32)*.26);
+        diffuseColor.rgb *= mix(soil*vec3(.83,.81,.78),grass*vec3(.74,.68,.56),cover);
+        diffuseColor.rgb *= .98+.54*patchiness;
+      `);
+  };
+  for (const sign of [-1,1]) {
+    const g=new T.PlaneGeometry(640,320,320,160);
+    const coords=g.attributes.position;
+    const weights=new Float32Array(coords.count);
+    const centre=sign===1?158:-175;
+    for(let i=0;i<coords.count;i++) {
+      const x=coords.getX(i), z=centre-coords.getY(i);
+      const road=Math.min(Math.abs(x-(sign===1?4:5.8)),
+        Math.abs(z-5),Math.abs(z-67),Math.abs(z+16),Math.abs(z-1));
+      const border=Math.max(Math.abs(x)-102,z-99,-z-54);
+      const meadow=(x< -33 && z<37) || border>1;
+      const garden=(z>17 && Math.abs(x-4)>14 && Math.abs(z-40)>3.2) || z< -27;
+      const broken=.16*Math.sin(x*.64+z*.35)+.13*Math.cos(x*.32-z*.4);
+      const base=meadow ? .93 : garden ? .52 : .1;
+      weights[i]=Math.min(1,Math.max(0,Math.min(base+broken,(road-1.3)*.36)+Math.max(0,border)*.05));
+      if(border>14) {
+        const hill=Math.sin(x*.063+z*.037)*.47+Math.cos(z*.109-x*.024)*.29;
+        coords.setZ(i,-.18+Math.min(10,(border-14)*.082)*(.96+hill));
+      }
+    }
+    g.setAttribute('growth',new T.BufferAttribute(weights,1));
+    g.computeVertexNormals();
+    const bank=new T.Mesh(g,material);
+    bank.position.z=centre;
+    bank.rotation.x=-Math.PI/2;
+    bank.receiveShadow=true;
+    scene.add(bank);
+  }
+}
+
 function landscape(T, scene, surfaces) {
   const sky = document.createElement('canvas');
   sky.width = 2;
@@ -128,28 +137,20 @@ function landscape(T, scene, surfaces) {
   ctx.fillRect(0,0,2,256);
   scene.background = new T.CanvasTexture(sky);
   scene.background.colorSpace = T.SRGBColorSpace;
-  scene.fog = new T.FogExp2(0xd8cbb3,.032);
-  scene.add(new T.HemisphereLight(0xe7f2fc,0xc4ad98,1.74));
+  scene.fog = new T.FogExp2(0xdbcdb4,.014);
+  scene.add(new T.HemisphereLight(0xf0f6ff,0xc4ad98,1.94));
   const sun = new T.DirectionalLight(0xffe3b8,2.45);
   sun.position.set(8,12,2);
   sun.target.position.set(0,0,-4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048,2048);
-  Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:41});
+  Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.2,far:84});
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = .013;
   sun.shadow.bias = -.00018;
   scene.add(sun,sun.target);
-  const floor = new T.MeshStandardMaterial({ color: 0xe5dbcd, map: surfaces.earth,
-    bumpMap: surfaces.earth, bumpScale: .029, roughness: .96 });
-  for (const z of [17,-34]) {
-    const bank = new T.Mesh(new T.PlaneGeometry(68,38),floor);
-    bank.rotation.x = -Math.PI / 2;
-    bank.position.z = z;
-    bank.receiveShadow = true;
-    scene.add(bank);
-  }
-  const ripples = new T.PlaneGeometry(66,13,280,110);
+  buildBanks(T,scene,surfaces);
+  const ripples = new T.PlaneGeometry(640,13,800,54);
   const points = ripples.attributes.position;
   for (let i=0; i<points.count; i++) {
     const x = points.getX(i), y = points.getY(i);
@@ -163,15 +164,15 @@ function landscape(T, scene, surfaces) {
   water.position.set(0,-1,-8.5);
   water.receiveShadow = true;
   scene.add(water);
-  buildQuay(T,scene,surfaces);
-  return {water,sun};
+  const town=buildQuay(T,scene,surfaces);
+  return {water,sun,town};
 }
 
 // Reflect the view in y = -1. Cache the half-resolution view between camera
 // moves. Surface ripples run in the water shader without another scene pass.
 function riverMirror(T, renderer, scene, camera, water) {
   const reflected = camera.clone();
-  const target = new T.WebGLRenderTarget(640,360);
+  const target = new T.WebGLRenderTarget(512,288);
   const projection = new T.Matrix4();
   const clock = {value:0};
   water.material.onBeforeCompile = shader => {
@@ -194,9 +195,12 @@ function riverMirror(T, renderer, scene, camera, water) {
         #include <opaque_fragment>
       `);
   };
+  let lastMirror=0;
   return now=>{
     clock.value = now*.0015;
-    if (!state.reflectionDirty) return;
+    if ((!state.reflectionDirty && now-lastMirror<670) || now-lastMirror<112) return;
+    if (Math.abs(camera.position.z+8.5)>44 && camera.position.y<15) return;
+    lastMirror=now;
     reflected.copy(camera);
     reflected.position.y = -2-camera.position.y;
     const direction = camera.getWorldDirection(new T.Vector3());
@@ -217,59 +221,12 @@ function riverMirror(T, renderer, scene, camera, water) {
   };
 }
 
-// Freeze two lower-detail poses, then share their cloth, hands and face
-// geometry across the crowd. The plank height is shared with architecture.js.
-function makeCrowd(T,scene,surfaces) {
-  const colors = [0x5c7672,0x836754,0x87503b,0xa49373,0x40484a,0xb9aa90,0x425962];
-  const crowd = [[],[]];
-  const dummy = new T.Object3D();
-  for (let i=0; i<23; i++) {
-    const far = i>=14;
-    const z = far ? -15.83 : -16.42+i*1.14;
-    const x = far ? (i-18)*3.18 : Math.abs(z+8.5)<1.85 ? 5.12 : 5.8+Math.sin(i*3.75)*1.1;
-    const y = far ? 0 : 2.5 * (1-((z+8.5)/9.9)**2);
-    const s = .88+(i%5)*.033;
-    const yaw = far ? Math.sin(i*3) : i%3===1 ? -1.56 : i%2 ? .13 : 3.11;
-    dummy.position.set(x,y,z);
-    dummy.rotation.set(0,yaw,0);
-    dummy.scale.set(s*(.94+.08*Math.sin(i)),s,s);
-    dummy.updateMatrix();
-    crowd[i%4===1 ? 1 : 0].push({ matrix:dummy.matrix.clone(), color:new T.Color(colors[i%7]) });
-  }
-  for (const [x,z,angle,pose] of [[-.6,13.3,1,0],[4.7,15.15,-1.99,1],[2.7,18,3,0],
-    [6.1,12.7,-.8,0],[6.72,13.48,-2,0],[1.9,12.83,1,0],[3.45,21.7,.42,0],
-    [-19.84,11.43,1.49,1],[-18.15,10.88,-1.23,0]]) {
-    dummy.position.set(x,0,z);
-    dummy.rotation.set(0,angle,0);
-    dummy.updateMatrix();
-    crowd[pose].push({matrix:dummy.matrix.clone(),color:new T.Color(colors[Math.floor(Math.abs(x)*5)%7])});
-  }
-  for (const [pose,people] of crowd.entries()) {
-    const role = pose ? 'vendor' : 'porter';
-    const actor = makeActor(T,role,makeHead(T,role,surfaces,true),surfaces,true);
-    actor.getObjectByName(role+'_neck').rotation.x = pose ? .31 : .06;
-    actor.getObjectByName(role+'_leftArm').rotation.x = pose ? .55 : -.25;
-    actor.getObjectByName(role+'_rightArm').rotation.x = pose ? -.36 : .21;
-    actor.updateMatrixWorld();
-    actor.traverse(part=>{
-      if (!part.isMesh) return;
-      const mesh = new T.InstancedMesh(part.geometry,part.material,people.length);
-      mesh.castShadow = mesh.receiveShadow = true;
-      people.forEach(({matrix,color},i)=>{
-        mesh.setMatrixAt(i,new T.Matrix4().multiplyMatrices(matrix,part.matrixWorld));
-        if (part.material.map===surfaces.cloth && part.material.vertexColors) mesh.setColorAt(i,color);
-      });
-      scene.add(mesh);
-    });
-  }
-}
-
 async function initialize() {
   const T = await import('three');
   const surfaces = await loadSurfaces(T);
   const scene = new T.Scene();
-  const {water,sun} = landscape(T,scene,surfaces);
-  makeCrowd(T,scene,surfaces);
+  const {water,sun,town} = landscape(T,scene,surfaces);
+  const citizens=buildCitizens(T,scene,surfaces);
   const actors = [
     ['vendor',-1.29,0,.37,.36], ['porter',.52,0,-.26,-.22], ['boatman',2.25,-.18,-8.5,-.34]
   ].map(([role,x,y,z,yaw])=>{
@@ -279,7 +236,7 @@ async function initialize() {
     scene.add(actor);
     return actor;
   });
-  const camera = new T.PerspectiveCamera(40,1,.035,85);
+  const camera = new T.PerspectiveCamera(53,1,.055,480);
   const renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
@@ -291,45 +248,75 @@ async function initialize() {
   // a lower rate than the camera and close character poses.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  Object.assign(state,{T,scene,actors,camera,renderer,sun,mirror:riverMirror(T,renderer,scene,camera,water)});
+  Object.assign(state,{T,scene,actors,camera,renderer,sun,town,citizens,mirror:riverMirror(T,renderer,scene,camera,water)});
   new ResizeObserver(resize).observe(canvas.parentElement);
+}
+
+
+function updateLighting() {
+  const {scene,camera,sun,renderer}=state;
+  const height=camera.position.y;
+  scene.fog.density=.018/(1+height*.067);
+  const reach=Math.min(130,20+height*.81);
+  const lightCam=sun.shadow.camera;
+  Object.assign(lightCam,{left:-reach,right:reach,top:reach,bottom:-reach,far:reach*4.8});
+  lightCam.updateProjectionMatrix();
+  const dir=camera.getWorldDirection(sun.target.position);
+  dir.multiplyScalar(Math.min(30,8+height*.46)).add(camera.position);
+  dir.y=0;
+  sun.position.set(-reach*.95,reach*1.5,-reach*.72).add(dir);
+  sun.shadow.normalBias=.013+reach*.0004;
+  renderer.shadowMap.needsUpdate=true;
 }
 
 function frame(now) {
   if (!state.opened) return;
-  const delta = Math.min((now - state.lastTime) / 1000,.09);
-  if (delta >= 1/32) {
-    state.lastTime = now;
-    state.accumulator += delta;
-    const steps = Math.min(3,Math.floor(state.accumulator * 30));
-    state.accumulator -= steps / 30;
-    for (const actor of state.actors) actor.userData.mixer.update(steps / 30);
-    if (now - state.shadowTime > 180) {
-      state.shadowTime = now;
-      state.renderer.shadowMap.needsUpdate = true;
+  const delta=Math.min((now-state.lastTime)*.001,.15);
+  if(delta>=1/40) {
+    state.lastTime=now;
+    state.seconds+=delta;
+    state.accumulator+=delta;
+    const steps=Math.min(5,Math.floor(state.accumulator*30));
+    state.accumulator-=steps/30;
+    state.reflectionDirty=updateCamera(delta,now)||state.reflectionDirty;
+    const wind=.45+.24*Math.sin(state.seconds*1.46);
+    for (const actor of state.actors) {
+      actor.visible=actor.position.distanceToSquared(state.camera.position)<55**2;
+      if (!actor.visible) continue;
+      actor.userData.mixer.update(steps/30);
+      actor.userData.updateCloth(delta,state.seconds,wind);
+    }
+    state.citizens.update(state.seconds,state.camera);
+    if (now-state.shadowTime>240 || state.shadowTime===0) {
+      state.shadowTime=now;
+      updateLighting();
     }
     state.mirror(now);
     state.renderer.render(state.scene,state.camera);
   }
-  state.frame = requestAnimationFrame(frame);
+  state.frame=requestAnimationFrame(frame);
 }
 
-async function open(view='quay') {
-  state.opened = true;
-  selectView(view);
+async function open(view='aerial') {
+  state.opened=true;
+  const shell=canvas.closest('.stage3d-shell');
+  shell.classList.add('loading');
   try {
     state.pending ??= initialize();
     await state.pending;
-    if (!state.opened || state.frame) return;
+    if (!state.opened) return;
+    begin(state.camera,state.town.userData.obstacles,view);
     resize();
-    status.textContent = views[state.view][2];
-    audioButton.disabled = false;
-    state.accumulator = state.shadowTime = state.lastTime = 0;
-    state.frame = requestAnimationFrame(frame);
-  } catch (error) {
-    state.pending = null;
+    audioButton.disabled=false;
+    state.shadowTime=state.accumulator=0;
+    state.lastTime=performance.now()-34;
+    if(!state.frame) frame(performance.now());
+    shell.classList.remove('loading');
+  } catch(error) {
+    state.pending=null;
     console.warn('3D scene unavailable',error);
-    status.textContent = '无法载入三维场景，请检查 WebGL 2 和本地素材。仍可关闭此页继续看画。';
+    status.style.opacity=1;
+    status.textContent='无法载入三维场景，请检查 WebGL 2 和本地素材。可打开画卷图鉴继续看画。';
   }
 }
 
@@ -360,7 +347,8 @@ async function toggleAudio() {
     await sound.context.resume();
     if (state.opened && !sound.isPlaying) sound.play();
   }
-  audioButton.textContent = sound.isPlaying ? '关闭水声' : '开启水声';
+  audioButton.setAttribute('aria-pressed',sound.isPlaying);
+  audioButton.setAttribute('aria-label',sound.isPlaying ? '关闭水声' : '开启水声');
 }
 
 function close() {
@@ -368,30 +356,13 @@ function close() {
   cancelAnimationFrame(state.frame);
   state.frame = 0;
   if (state.audio?.isPlaying) state.audio.pause();
-  audioButton.textContent = '开启水声';
+  audioButton.setAttribute('aria-pressed',false);
+  audioButton.setAttribute('aria-label','开启水声');
+  end();
 }
 
-canvas.addEventListener('pointerdown',event=>{
-  canvas.setPointerCapture(event.pointerId);
-  state.drag = [event.clientX,event.clientY,state.yaw,state.pitch];
-});
-canvas.addEventListener('lostpointercapture',()=>{ state.drag=null; });
-canvas.addEventListener('pointermove',event=>{
-  if (!state.drag) return;
-  const [x,y,yaw,pitch] = state.drag;
-  state.yaw = Math.max(-1.22,Math.min(1.22,yaw+(x-event.clientX)*.006));
-  state.pitch = pitch+(y-event.clientY)*.005;
-  pointCamera();
-});
-canvas.addEventListener('wheel',event=>{
-  event.preventDefault();
-  state.zoom = Math.min(1.38,Math.max(.44,state.zoom*Math.exp(event.deltaY*.001)));
-  pointCamera();
-},{passive:false});
-canvas.addEventListener('dblclick',()=>selectView(state.view));
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>selectView(button.dataset.view)));
 audioButton.addEventListener('click',()=>toggleAudio().catch(()=>{status.textContent='浏览器未能开启空间音频。';}));
-window.QMScroll3D = {open, close, enableAudio:toggleAudio, async loadAuthorisedAsset(url) {
+window.QMScroll3D = {open, close, position, enableAudio:toggleAudio, async loadAuthorisedAsset(url) {
   const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
   return new GLTFLoader().loadAsync(url);
 }};

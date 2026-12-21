@@ -2,7 +2,8 @@
 // estimates in metres. The river runs along X and the near bank ends at Z=-2.
 export function buildQuay(THREE, scene, surfaces = {}) {
   const quay = new THREE.Group();
-  quay.name = '汴河 · 桥市';
+  quay.name = '汴京 · 郊野、汴河与东角子门';
+  const obstacles = quay.userData.obstacles = [];
   const { PI, sin, cos, abs } = Math;
   const V = THREE.Vector3;
   const unitY = new V(0, 1, 0);
@@ -35,6 +36,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   const thatch = paint('thatch',0xe9d3af,0xaf854d);
   const grass = paint('grass',0xcddd96,0x838451);
   const shapes = {
+    leaf: new THREE.IcosahedronGeometry(.5,0),
     box: new THREE.BoxGeometry(),
     round: new THREE.CylinderGeometry(.5, .5, 1, 10),
     cover: new THREE.CylinderGeometry(.5, .5, 1, 6, 1, true),
@@ -75,15 +77,20 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   }
   function place(shape, material, x,y,z, w,h,d, pitch=0, yaw=0, roll=0) {
     const { map, color } = typeof material === 'number' ? {color: material} : material;
-    const key = shape + '/' + (map || 'solid');
-    if (!batches.has(key)) batches.set(key, { shape, map, items: [] });
     part.position.set(x,y,z);
     part.scale.set(w,h,d);
     if (pitch.isQuaternion) part.quaternion.copy(pitch);
     else part.rotation.set(pitch,yaw,roll,'YXZ');
     part.updateMatrix();
+    const matrix = new THREE.Matrix4().multiplyMatrices(frame,part.matrix);
+    const cx = matrix.elements[12], cz = matrix.elements[14];
+    // Each district has independent instance bounds for camera frustum culling.
+    const sector = cz>37 ? (cx<-18 ? 'west' : cx>26 ? 'east' : 'market')
+      : cx<-36 ? 'fields' : cx>36 ? 'port' : cz<-24 ? 'north' : 'quay';
+    const key = sector+'/'+shape+'/'+(map || 'solid');
+    if (!batches.has(key)) batches.set(key, { shape, map, items: [] });
     batches.get(key).items.push({
-      matrix: new THREE.Matrix4().multiplyMatrices(frame,part.matrix),
+      matrix,
       color: new THREE.Color(color).multiplyScalar(.86 + random() * .22)
     });
   }
@@ -101,12 +108,33 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     frame.makeRotationY(yaw).setPosition(x,0,z);
   }
 
+  // Footprints follow the same local axes as the timber frames. Only solid
+  // walls, goods and supports go in this list, never the roof overhang.
+  function block(x,z,w,d) {
+    const e = frame.elements;
+    const u = e[12]+x*e[0]+z*e[8], v = e[14]+x*e[2]+z*e[10];
+    const a = (abs(e[0])*w+abs(e[8])*d)/2;
+    const b = (abs(e[2])*w+abs(e[10])*d)/2;
+    obstacles.push([u-a,u+a,v-b,v+b]);
+  }
+
   // Three bays beneath a two-slope tiled roof. Local +Z is the street.
   function house(x, z, yaw, width, height, detailed=false) {
     origin(x,z,yaw);
     const b = width / 3;
     const r = width / 2;
     const d = 3.25;
+    if (detailed) {
+      block(0,-4.8,width,.45);
+      block(0,-2.42,1.44,1.47);
+      for (const s of [-1,1]) {
+        block(s*r,-2.5,.21,5.1);
+        block(s*b,-3.5,b,.7);
+        block(s*b,0,b+.2,.35);
+      }
+      block(b,.77,1.85,1.04);
+      block(-b,.7,b,1.08);
+    } else block(0,-2.42,width+.21,5.21);
     // A shallow outer pitch, rising more steeply towards the ridge (举折).
     const ridge = height + 1.54;
     const profile = [[0,ridge],[1.08,height+.89],[2.24,height+.34],[d,height]];
@@ -307,6 +335,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     // The scroll’s bridge is usually called Hongqiao. Meng Yuanlao describes
     // similar single spans made from great timbers, with touches of red paint.
     origin(5.8,-8.5);
+    block(1.15,0,1.09,2.35);
+    for (const s of [-1,1]) block(s*1.785,0,.16,19.8);
     const height = z => 2.5 * (1-(z/9.9)**2);
     // A shaded stall along the downstream rail. Leave the middle clear for carts.
     for (const z of [-1.12,1.12]) {
@@ -396,6 +426,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   function barrow() {
     // Parked on its two legs. The raised wheel well separates the two bundles.
     origin(2.52,.33,-1.02);
+    block(0,-.11,1.15,1.38);
+    block(0,1,.46,.88);
     const radius = .426;
     const rim = a => [0, radius+radius*cos(a), radius*sin(a)];
     for (let i=0; i<32; i++) {
@@ -483,6 +515,21 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   }
 
   function bank(z, side) {
+    origin();
+    // Leave the bridge and loading platform accessible at both abutments.
+    const cuts = side===1 ? [-118,3.82,7.78,118] :
+      [-118,-63.55,-60.45,-31.55,-28.45,-4.97,-1.19,3.82,7.78,42.45,45.55,64.45,67.55,118];
+    for (let i=0;i<cuts.length;i+=2) {
+      block((cuts[i]+cuts[i+1])/2,z+side*.1,cuts[i+1]-cuts[i],.3);
+    }
+    for (const s of [-1,1]) {
+      for (let i=0;i<14;i++) {
+        const x=s*(36.53+6.04*i);
+        box(s<0 ? earthwork : masonry,x,-.67,z,6.05,1.36,.52);
+        box(s<0 ? grass : stone,x,.013,z-side*.22,6.04,.082,.91);
+        drum(aged,x,-.33,z+side*.39,.2,1.6,.2);
+      }
+    }
     for (let row=0;row<5;row++) {
       const shade = row<2 ? 0x555040 : stone;
       for (let i=-41;i<41;i++) {
@@ -521,6 +568,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   // its own bank. The silhouette and openings need only a few beams per bay.
   function riversideHouse(x,z,angle,w,h,cloth) {
     origin(x,z,angle);
+    block(0,-2.12,w+.18,4.63);
+    for (const u of [-w*.445,w*.245]) block(u,1.551,.11,.11);
     const half = w/2;
     box(stone,0,.138,-2.08,w+.23,.276,4.87);
     box(plaster,0,h*.5,-2.192,w,h,4.372);
@@ -580,11 +629,12 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     box(rust,1.681,4.886,0,.809,.267,.047,.085,.12,-.068);
   }
 
-  function willow(x,z,h) {
+  function willow(x,z,h,small=false) {
     origin(x,z,random()*2*PI);
+    block(0,0,.067*h,.067*h);
     const trunk = [h*.047,h*.408,0];
     rod(aged,h*.083,[0,-.085,0],trunk,true);
-    for (let i=0;i<8;i++) {
+    for (let i=0;i<(small?5:8);i++) {
       const angle = i*2.4;
       const radius = (.126+random()*.205)*h;
       const tip = [radius*cos(angle),h*(.698+random()*.31),radius*sin(angle)];
@@ -592,7 +642,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       rod(aged,h*.042,trunk,joint,true);
       rod(aged,h*.021,joint,tip,true);
       const green = [0x7f9343,0x9fa748,0x819547,0x667e37,0x98ad53][i%5];
-      for (let j=0;j<8;j++) {
+      for (let j=0;j<(small?3:8);j++) {
         const dx = (random()-.5)*h*.346;
         const dz = (random()-.5)*h*.346;
         const l = h*(.149+random()*.314);
@@ -609,9 +659,10 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   // Compressed street beyond the quay. The opening is lintelled, with an
   // earthen curtain wall and a tiled timber storey above the passage.
   function cityGate() {
-    origin(3.25,18.2,PI);
+    origin(4,40,PI);
     for (const s of [-1,1]) {
-      for (let i=0; i<4; i++) {
+      block(s*47.1,0,90.3,5.16);
+      for (let i=0; i<20; i++) {
         const x = s*(4.5+i*4.5);
         box(earthwork,x,3.02,0,4.5,5.94,4.85);
         box(masonry,x,.55,0,4.53,1.1,5.11);
@@ -629,8 +680,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     }
     box(earthwork,0,5.29,0,4.51,1.4,4.85);
     for (let i=-2; i<=2; i++) box(beam,0,4.52,i*1.19,5.18,.29,.34);
-    box(masonry,0,5.91,0,40.58,.26,5.22);
-    for (let i=-15; i<=15; i++) {
+    box(masonry,0,5.91,0,184.58,.26,5.22);
+    for (let i=-71; i<=71; i++) {
       if (abs(i)<4) continue;
       box(earthwork,i*1.29,6.28,2.23,1.29,.52,.53);
       box(earthwork,i*1.29,6.75,2.23,.84,.53,.53);
@@ -670,18 +721,15 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       const rise = 1.63-abs(i)*.189;
       for (const s of [-1,1]) box(aged,s*4.59,9.084+rise*.5,i*.32,.17,rise,.32);
     }
-    house(.46,26.1,PI,7.46,4.31);
-    house(9.68,26.8,PI,6.42,3.5);
-    willow(5.27,26.04,6.24);
   }
 
   function wayside() {
-    origin(-20,10.2,PI/2);
+    origin(-66,12,PI/2);
+    block(0,-3.51,6.46,.18);
+    block(-1.51,1.1,2.96,1.39);
+    block(2.21,.81,1.47,.39);
     for (const side of [-1,1]) {
-      for(let i=0;i<5;i++) {
-        box(grass,side*(5.01+i*1.62),.005,-1.1,1.61,.034,18);
-        box(grass,side*(5.01+i*1.62),.03,10,1.58,.11,2.71);
-      }
+      block(side*3.16,-1.83,.2,3.6);
       box(earthwork,side*3.16,1.06,-1.83,.139,2.15,3.59);
       for (const x of [-3.15,-1.09,1.09,3.15]) {
         const z = -1.78 + side*1.78;
@@ -712,9 +760,268 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       place('jar',i%2 ? 0x533429 : 0x925433,-2.72+i%3*.47,i<3?.834:0,i<3?.853:1.558,.39,.53,.39);
     }
     pennant(1.04,3.28,blue);
-    willow(-24.6,14.66,7.54);
-    willow(-28.1,16.61,7.08);
-    willow(-27,10.16,5.9);
+    willow(-69.9,16.21,7.54);
+    willow(-72.01,8.1,7.08);
+    willow(-64.1,15.96,5.9);
+  }
+
+  // Two storeys, open frontage below the gallery, rolled blinds and a paired
+  // bamboo frame. The coloured silk is tied to the frame, not to the roof.
+  function wineHall() {
+    origin(10,56,-PI/2);
+    const silks = [rust,blue,straw];
+    const screen = paint('cloth',0xe7d1a6,0xc9ad84);
+    block(0,-6.5,13.72,.29);
+    box(masonry,0,.13,-3.14,14.24,.26,7.27);
+    box(stone,0,.061,.67,4,.122,.63);
+    for (const s of [-1,1]) {
+      block(s*6.75,-3.22,.18,6.73);
+      box(plaster,s*6.75,3.34,-3.22,.18,6.3,6.73);
+      box(aged,s*6.75,1.67,-3.22,.206,.22,6.773);
+      for (let i=0;i<7;i++) {
+        const h = (7-i)*.235;
+        box(plaster,s*6.75,6.39+h/2,-3.22+i*.492,.2,h,.523);
+        box(plaster,s*6.75,6.39+h/2,-3.22-i*.492,.2,h,.523);
+      }
+      // Brackets and eaves cast a deep shadow over the upper lattice.
+      for (let i=0;i<3;i++) {
+        const y=[8.34,7.51,6.92,6.58];
+        const slope=s*Math.atan((y[i]-y[i+1])/1.48);
+        const z=-3.22+s*(i+.5)*1.48;
+        const top=(y[i]+y[i+1])/2;
+        box(tile,0,top,z,15.91,.165,1.48/cos(slope)+.06,slope);
+        for(let k=-34;k<=34;k++) {
+          place('cover',tile,k*.229,top+.087,z,.098,1.48/cos(slope)+.037,.098,PI/2+slope);
+          if(i===2) box(aged,k*.229,top-.132,z,.087,.105,1.48/cos(slope),slope);
+        }
+      }
+      box(cinnabar,0,6.43,-3.22+s*4.32,15.78,.184,.19);
+    }
+    box(tile,0,8.51,-3.22,16.1,.27,.35);
+    box(aged,0,3.44,-2.71,14,.28,8.16);
+    box(beam,0,3.28,1.34,14.36,.16,.23);
+    box(beam,0,6.12,.27,14.51,.31,.24);
+    box(plaster,0,3.36,-6.52,13.62,6.14,.19);
+    box(aged,0,1.04,-6.39,13.62,1.45,.104);
+    box(0x39271e,0,4.89,-.19,13.62,2.63,.17);
+    for (let i=0;i<6;i++) {
+      const x=-6.75+2.7*i;
+      block(x,0,.32,.32);
+      drum(cinnabar,x,3.31,0,.29,6.12,.29);
+      drum(stone,x,.37,0,.49,.25,.49);
+      box(beam,x,3.02,-3.22,.194,.259,6.51);
+      for(let j=0;j<3;j++) {
+        box(cinnabar,x,6+j*.164,.24+j*.123,.34+j*.313,.18,.58+j*.375);
+      }
+      if(i===5) continue;
+      box(screen,x+1.35,4.97,-.075,2.4,1.85,.05);
+      for (let k=1;k<=16;k++) {
+        box(aged,x+k*2.7/17,4.95,.007,.044,2.06,.058);
+        drum(cinnabar,x+k*2.7/17,4,1.192,.042,.826,.042);
+      }
+      for(const y of [4.02,4.49,5.55,5.98]) box(beam,x+1.35,y,.042,2.64,.081,.106);
+      box(cinnabar,x+1.35,4.44,1.19,2.72,.107,.139);
+      box(cinnabar,x,4.038,1.19,.125,1.016,.134);
+      if(i===2) continue;
+      for (let k=0;k<18;k++) box(straw,x+1.35,3.12-k*.032,.196,2.41,.029,.031);
+      drum(oak,x+1.35,2.54,.196,.115,2.41,.115,0,0,PI/2);
+      table(x+1.35,-.36,2.38,.754,.83,.26);
+      block(x+1.35,-.36,2.38,.754);
+      for (let j=0;j<5;j++) {
+        place('jar',j%2 ? 0x693a26 : 0x849d88,x+.54+j*.41,1.09,-.24,.284,.373,.284);
+      }
+      for (const z of [-2.4,-4.86]) {
+        table(x+1.35,z,1.68,.84,.79,.26);
+        table(x+1.35,z+.61,1.53,.26,.45,.26);
+        block(x+1.35,z+.17,1.7,1.19);
+        for (const dx of [-.45,0,.45]) place('cup',0xe6dfce,x+1.35+dx,1.053,z,.155,.087,.155);
+      }
+    }
+    for (const s of [-1,1]) {
+      block(2.13*s,2.31,.27,.27);
+      drum(cinnabar,2.13*s,2.94,2.31,.188,5.88,.188);
+      drum(stone,2.13*s,.14,2.31,.41,.28,.41);
+      rod(oak,.078,[s*2.13,4.08,2.31],[s*2.13,5.84,0]);
+      for (const y of [4.57,5.13,5.75]) {
+        for(let j=0;j<4;j++) drum(straw,2.13*s,y+j*.028,2.31,.233,.025,.233);
+      }
+      for(let i=0;i<26;i++) {
+        box(i<23 ? blue : straw,s*2.166+.059*sin(i*.48),4.46-i*.125,2.493,.53,.133,.042);
+      }
+    }
+    for(const y of [4.65,5.24,5.82]) drum(oak,0,y,2.31,.097,5.23,.097,0,0,PI/2);
+    for(let i=0;i<12;i++) {
+      const x=-2.13+i*.355;
+      rod(oak,.045,[x,5.24,2.31],[x+.355,5.82,2.31]);
+      rod(oak,.045,[x,5.82,2.31],[x+.355,5.24,2.31]);
+    }
+    for (let i=0;i<3;i++) {
+      const x=(i-1)*1.42;
+      for(let j=0;j<16;j++) {
+        const t=(j+.5)/16;
+        const h=4.65-.51*sin(PI*t);
+        box(silks[i],x-.71+1.42*t,h,2.39,.128,.337,.08,0,0,-.84*cos(PI*t));
+        box(straw,x-.71+1.42*t,h-.103,2.44,.128,.032,.022,0,0,-.84*cos(PI*t));
+      }
+      place('bud',rust,x-.71,4.71,2.5,.382,.388,.163);
+    }
+  }
+
+  // Low courtyard wings and farm buildings use the same pitch on both
+  // sides. Vary the bay widths and front setbacks along each lane.
+  function dwelling(x,z,yaw,w,d,h,reed=false) {
+    origin(x,z,yaw);
+    block(0,0,w+.08,d+.08);
+    const wall=reed ? earthwork : plaster;
+    const roof=reed ? thatch : tile;
+    const rise=d*(reed ? .31 : .204);
+    const span=d*.5+.48;
+    const pitch=Math.atan(rise/span);
+    box(wall,0,h/2,0,w,h,d);
+    box(stone,0,.23,0,w+.106,.46,d+.1);
+    for(const s of [-1,1]) {
+      box(roof,0,h+rise*.5,s*span*.5,w+1.05,.161,span/cos(pitch)+.04,s*pitch);
+      box(aged,0,h-.099,s*(span-.08),w+1.04,.156,.137);
+      box(aged,s*(w*.5-.054),h*.5,d*.5,.139,h,.147);
+      for(let i=0;i<4;i++) {
+        box(wall,s*(w*.5-.037),h+rise*(i+.5)/4,0,.086,rise/4,d*(4-i)/4);
+      }
+    }
+    box(roof,0,h+rise+.105,0,w+1.12,.211,.238);
+    box(beam,0,1.113,d*.5+.035,1.47,2.22,.088);
+    for (const s of [-1,1]) {
+      box(aged,s*w*.296,1.57,d*.5+.039,w*.218,1.2,.09);
+      for (let j=-2;j<=2;j++) box(oak,s*w*.296+j*w*.041,1.57,d*.5+.096,.055,1.165,.047);
+    }
+  }
+
+  function courtyard(x,z,w,d) {
+    const span=w*.5;
+    const h=2.82+random()*1.65;
+    dwelling(x,z-d*.5+2.75,0,w-1.72,4.66,h);
+    for(const s of [-1,1]) {
+      const width=span-1.18;
+      const u=x+s*(span-width*.5);
+      dwelling(x+s*(span-2.16),z+.99,-s*PI/2,d-9.23,3.39,h*.7+.69);
+      origin(u,z+d*.5-.61);
+      block(0,0,width,.32);
+      box(plaster,0,1.086,0,width,2.17,.32);
+      box(tile,0,2.241,0,width+.1,.14,.59);
+      box(stone,0,.198,0,width,.396,.372);
+    }
+    origin(x,z+d*.5-.61);
+    for(const s of [-1,1]) {
+      box(beam,s*1.139,1.289,0,.171,2.58,.178);
+      box(tile,0,2.824,s*.384,3.26,.15,.914,s*.394);
+    }
+    box(beam,0,2.503,0,2.74,.276,.29);
+    if(random()<.64) willow(x+2.35,z+2.31,h+1.6,true);
+    else {
+      origin(x,z);
+      table(-1.6,1.1,2.3,.9,.77);
+      block(-1.6,1.1,2.3,.9);
+      for (let i=0;i<4;i++) place('jar',i%2 ? 0x965638 : 0x634329,-2.28+i*.42,.77,1.1,.29,.32,.29);
+    }
+  }
+
+  function streets() {
+    wineHall();
+    const flags = [rust,straw,blue];
+    for (const s of [-1,1]) {
+      for (const [index,z] of [20.5,30.5,49.41,58.41,75.64,84.54,93.9].entries()) {
+        if(s===1 && (index===2 || index===3)) continue;
+        const x=4+s*(5.6+random()*.64);
+        riversideHouse(x,z,-s*PI/2,7.29+random()*.87,3.07+random()*2.82,flags[(index+(s+1))%3]);
+      }
+      for (let i=0;i<4;i++) {
+        const x = 4+s*(25.5+19.78*i);
+        courtyard(x,54.65,15.8+1.85*random(),15.27+2.78*random());
+        courtyard(x,80.12,15.65+2.14*random(),15.12+2.57*random());
+        dwelling(x,98.4,PI,10+random()*5,5.66,3.07+random()*2.01);
+        if(i<2 || s===1) {
+          courtyard(x,24.64,16.41,17.8);
+          origin(x+4.52,70.47,PI);
+          table(0,0,4.26,.76,.87);
+          block(0,0,4.26,.76);
+          for (const u of [-2,2]) drum(aged,u,1.221,0,.097,2.442,.097);
+          box(flags[i%3],0,2.43,0,4.67,.081,2.16,.14);
+          for(let j=0;j<6;j++) drum(j%2 ? blue : straw,j*.516-1.25,1.03,0,.32,.737,.32,PI/2);
+        }
+        if(i%2===0) willow(x+6.12,64.13,6.32,true);
+      }
+      for (const z of [16.98,35,45.28,71.55,89.08]) willow(4+s*4.09,z,5.11+random()*1.66,true);
+      for (let i=0;i<3;i++) {
+        riversideHouse(5.8+s*5.28,-32.16-9.37*i,-s*PI/2,7.32,3.13+random()*1.97,flags[i]);
+      }
+    }
+  }
+
+  // A checker of fields, threshing yards and open village lanes. All strips
+  // stop short of the cart track leading east to the bridge market.
+  function countryside() {
+    origin();
+    for(const z of [-51,-33,17.6,30.72]) {
+      for(let i=0;i<6;i++) {
+        const x=-107+i*12.14;
+        const depth=z>0 ? 11.41 : 15.62;
+        if (z===17.6 && (i===3 || i===4)) continue;
+        const crop=i%3===0 ? 0x858a47 : i%3===1 ? 0x70894d : 0xb2ae66;
+        for(let j=0;j<9;j++) {
+          const u=x+(j-4)*1.235;
+          box(grass,u,.017,z,1.22,.074,depth);
+          box(crop,u-.47,.059,z,.171,.048,depth-.058);
+        }
+        for(const s of [-1,1]) box(earthwork,x+s*5.81,.075,z,.41,.15,depth+.482);
+      }
+    }
+    for(const [x,z,a] of [[-108,13.6,.1],[-92,12.04,PI],[-81,12.24,PI],[-51,12.1,PI],[-42,14.36,-PI/2],
+      [-88,-20.32,0],[-65,-20.12,0],[-56,-19.73,0],[-39,-20.75,.07]]) {
+      dwelling(x,z,a,6.48+random()*1.05,4.32,2.54+random()*.63,true);
+    }
+    for(const x of [-103,-86.4,-60.8,-46.8,-34.3]) {
+      origin(x,10.05);
+      for(let i=0;i<=8;i++) drum(aged,i*.604-2.42,.475,0,.076,.958,.076);
+      for(const y of [.35,.79]) box(oak,0,y,0,4.98,.069,.076);
+      block(0,0,4.98,.112);
+    }
+    for(let i=0;i<9;i++) {
+      const x=-108+8.54*i;
+      willow(x,-.98,4.24+random()*2.33,true);
+      willow(x+1.82,-16.96,5.36+random()*2.45,true);
+      if(i%2===0) willow(x-2.97,9.12,5.28+random(),true);
+    }
+    for(const x of [-28.07,-19.19,-9.82,20.09,31.12,44.1,57.31,69.9,82.16]) {
+      dwelling(x,-39.8,0,8.11+random()*1.6,4.44,3.03+random()*1.52);
+      dwelling(x,-49.62,PI,6.22+random()*1.84,5.12,3.03+random());
+    }
+  }
+
+  function wharves() {
+    for(const [x,z,a,cloth] of [
+      [-92,-10.2,.075,straw],[-64,-4.88,-.095,blue],[-48,-11.63,-.11,rust],
+      [-31.4,-4.56,.06,straw],[-21.4,-11.53,.108,straw],
+      [46.1,-11.64,.052,straw],[68.07,-5.03,-.06,rust],[84.2,-9.34,.161,blue]
+    ]) mooredBarge(x,z,a,cloth);
+    for(const x of [-62,-30,44,66]) {
+      origin(x,-1.985);
+      for(let j=0;j<11;j++) box(oak,j*.27-1.35,-.072,-1.43,.26,.115,3.24);
+      for(const s of [-1,1]) {
+        drum(aged,s*1.33,-.406,-2.83,.189,1.72,.189);
+        for (let i=0;i<3;i++) {
+          const u=s*(1.815+i*.64);
+          drum(aged,u,.32,.83,.537,.64,.537);
+          drum(beam,u,.56,.83,.555,.052,.555);
+        }
+        block(s*2.46,.83,1.87,.56);
+      }
+    }
+    for(let i=0;i<7;i++) {
+      const x=38.91+i*11.91;
+      dwelling(x,-21.23,0,9.3,5.46,3.8+random()*1.1);
+      dwelling(x,5.82,PI,8.73,5.03,3.4+random()*1.48);
+      willow(x-4.81,-16.84,5.39+random(),true);
+      willow(x+3.71,.22,4.7+random(),true);
+    }
   }
 
   bank(-2,-1);
@@ -725,31 +1032,88 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   landing();
   house(-3.35,2.62,PI/2,7.56,3.14,true);
   for (const [x,z,w,h] of [
-    [-20,-17.6,8,3.14],[-11.9,-18.18,6.24,4.84],[-4.61,-17.4,7.31,3.22],
-    [2.53,-22.23,5.82,3.9],[10.16,-20.9,7.7,4.7],[18.67,-17.92,8.37,3.32]
+    [-20,-17.95,8,3.14],[-11.9,-18.18,6.24,4.84],[-4.61,-18.3,7.31,3.22],
+    [.03,-24.33,5.82,3.9],[12.54,-21.83,7.7,4.7],[20.43,-17.92,7.14,3.32]
   ]) house(x,z,0,w,h);
   // The open street ends beyond the landing. Keep both bridge ramps accessible.
   for (const [x,z,angle,w,h,cloth] of [
-    [27.4,-17.7,0,7.742,5.149,blue],[30.12,-24.1,0,7.14,3.18,straw],
-    [20.54,-24.56,0,8.686,5.416,rust],[-18.3,-24.86,0,7.961,4.926,blue],
+    [27.4,-18.14,0,7.742,5.149,blue],[30.12,-24.1,0,7.14,3.18,straw],
+    [20.54,-24.56,0,7.668,5.416,rust],[-18.3,-24.86,0,7.961,4.926,blue],
     [13.835,1.884,PI,7.374,3.56,rust],[22.168,2.51,PI,7.747,5.42,straw],
-    [29.582,1.696,PI,6.241,3.272,blue],[-14.126,1.239,PI,8.411,4.957,straw],
-    [-22.719,1.58,PI,7.66,3.016,blue],[-3.649,11.4,PI/2,7.24,4.721,blue],
+    [29.582,1.696,PI,6.241,3.272,blue],[-15.43,10.87,PI,8.411,4.957,straw],
+    [-24.76,10.81,PI,7.66,3.016,blue],[-3.649,12.69,PI/2,6.45,4.721,blue],
     [11.234,12.273,-PI/2,8.564,3.42,straw]
   ]) riversideHouse(x,z,angle,w,h,cloth);
   mooredBarge(19.683,-12.768,.057,straw);
   mooredBarge(26.932,-5.116,-.106,blue);
   for (const [x,z,h] of [
-    [-17,-16,6.4],[-8.52,-16.35,5.8],[.34,-16.49,5.33],[9.8,-16.41,5.97],
-    [16.9,-16.17,7.1],[-3.84,-24,7.7],[4.21,-28,9.81],[12.52,-26,8.64],
-    [23.385,-16.201,7.341],[30.685,-16.361,5.913],[10.871,-.914,6.513],
+    [-17,-16.87,6.4],[-8.52,-16.95,5.8],[.34,-16.92,5.33],[9.8,-16.91,5.97],
+    [16.9,-16.92,7.1],[-3.84,-24,7.7],[3.1,-28,9.81],[16.73,-28,8.64],
+    [23.385,-16.89,7.341],[30.685,-16.92,5.913],[10.871,-.914,6.513],
     [18.01,-1.089,7.532],[25.753,-.831,5.768],[-10.16,-.947,6.312],
-    [-2.472,7.271,5.585],[9.317,9.188,6.796]
+    [-1.471,9.335,5.585],[9.317,9.188,6.796]
   ]) willow(x,z,h);
 
   cityGate();
   wayside();
-  // All repeating details of the entire quay share one draw per geometry/map.
+  streets();
+  countryside();
+  wharves();
+  // The camera can rise above the street. Keep the houses and willow belts
+  // going beyond the playable district so the horizon is not a cut edge.
+  for(let i=-8;i<=8;i++) {
+    const x=i*14.9+random()*2.75;
+    if(abs(x)>9) {
+      dwelling(x,108.5+random()*3.5,PI,8.3+random()*4.3,5.8,3.4+random()*2.84);
+      if(i%3) willow(x-6.27,106.75,5.6+random()*2.7,true);
+    }
+    if(i>=-2) {
+      dwelling(x,-64.6+random()*2.5,0,9.35+random()*3.5,5.13,3.2+random()*2.89);
+      if(i%2) willow(x+6.2,-60.5,6.7,true);
+    }
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<5;i++) {
+      const x=side*(103.6+random()*3.7);
+      dwelling(x,47.2+13.76*i,-side*PI/2,8.4,5.7,3.12+random()*2.27);
+      willow(x-side*3.6,50.26+13.72*i,6.4+random()*1.7,true);
+    }
+  }
+  // Keep the distant city and countryside legible from above. The foreground
+  // boundaries remain unchanged. These clusters only occupy the horizon.
+  function grove(x,z,n) {
+    origin(x,z);
+    for(let i=0;i<n;i++) {
+      const dx=(random()-.5)*15, dz=(random()-.5)*9;
+      const h=3.5+random()*5.7;
+      drum(aged,dx,h*.32,dz,.28,h*.96,.28);
+      const green=[0x717544,0x586a42,0x828544,0x949353][i%4];
+      for(let j=0;j<3;j++) {
+        const a=2.095*j;
+        place('leaf',green,dx+cos(a)*.94,h*(.65+random()*.32),dz+sin(a)*1.14,
+          2.35+random(),h*.56,2.34+random(),.2,a);
+      }
+    }
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<18;i++) {
+      const x=(i-8.5)*16.75+random()*6;
+      const z=side===1 ? 117+random()*9 : -73-random()*8;
+      grove(x,z,4+i%6);
+      if (i%3!==1 && x> -82) {
+        origin(x,z+side*8.8);
+        const w=8.3+random()*6;
+        const h=3.45+random()*2.3;
+        box(plaster,0,h*.42,0,w,h*1.22,6.3);
+        for(const s of [-1,1]) box(tile,0,h+.85,s*1.78,w+1.16,.25,4.1,.434*s);
+      }
+    }
+    for(let i=0;i<14;i++) {
+      const z=i*13.68-70+random()*7;
+      if (z< -20 || z>4) grove(side*(126+random()*6),z,4+i%5);
+    }
+  }
+  // Each spatial group shares one draw per geometry and material.
   const materials = new Map();
   for (const [name, {shape,map,items}] of batches) {
     const key = shape==='spray' ? 'foliage' : map;

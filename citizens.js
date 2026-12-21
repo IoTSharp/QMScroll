@@ -1,0 +1,367 @@
+import { makeHead } from './heads.js';
+
+const { sin, cos, PI, abs, atan2, max, min } = Math;
+const TAU = PI * 2;
+const dyes = [0x647675,0xada088,0x956454,0x596455,0x9f835c,0xa69179,0x605460,
+  0x484e57,0x996052,0x496461,0x725439,0xb0ab93,0x89695d,0x947450];
+const skin = 0xc48861, hair = 0x221c1b, reed = 0xb38950, oak = 0x69442b;
+const heightAt = z => max(0, 2.5*(1-((z+8.5)/9.9)**2));
+
+// Closed street paths with semicircular ends, parameterised by distance in
+// metres. The turn does not teleport a pedestrian or reverse a cart in place.
+function street(x,z,u,v,r,count,speed,phase,bridge=false) {
+  const length = Math.hypot(u-x,v-z), heading = atan2(u-x,v-z);
+  const lap = 2*(length+PI*r), dx = sin(heading), dz = cos(heading);
+  function sample(distance,out) {
+    const d = (distance%lap+lap)%lap;
+    const back = d>=lap*.5;
+    const p = back ? d-lap*.5 : d;
+    const a = max(0,p-length)/r, lateral = r*cos(a)*(back ? -1 : 1);
+    const forward = min(length,p)+r*sin(a);
+    const l = back ? length-forward : forward;
+    out.x = x+dx*l+dz*lateral;
+    out.z = z+dz*l-dx*lateral;
+    out.yaw = heading-(back ? PI : 0)-a;
+    out.y = bridge ? heightAt(out.z) : 0;
+    return out;
+  }
+  return {sample,lap,count,speed,phase,bridge};
+}
+
+// Each part is swept once, then instanced for all wearers. Rows run from the
+// bottom to the top: height, radii, centre X and Z. The hems have uneven folds.
+function model(T,build) {
+  const positions=[], colors=[], uv=[], triangles=[];
+  const color = new T.Color();
+  function section(dye,rows,n=10,pleat=0) {
+    color.setHex(dye);
+    const start = positions.length/3;
+    rows.forEach(([y,w,d=w,x=0,z=0],i)=>{
+      for(let j=0;j<=n;j++) {
+        const a = j*TAU/n;
+        const fold = pleat*(.64*sin(5*a+y*4)+.36*cos(8*a-y*13));
+        positions.push(x+w*sin(a)*(1+fold),y,z+d*cos(a)*(1+fold));
+        const light = .93+fold*1.65;
+        colors.push(light*color.r,light*color.g,light*color.b);
+        uv.push(j/n,y*2);
+        const k = start+i*(n+1)+j;
+        if(i && j) triangles.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+      }
+    });
+  }
+  function oval(dye,x,y,z,w,h,d,n=8) {
+    section(dye,[-1,-.72,0,.72,1].map(t=>{
+      const r = Math.sqrt(1-t*t);
+      return [y+h*t,w*r,d*r,x,z];
+    }),n);
+  }
+  function pole(dye,r,from,to) {
+    const a = new T.Vector3(...from), b = new T.Vector3(...to);
+    const axis = b.clone().sub(a).normalize();
+    const cross = axis.clone().cross(abs(axis.y)>.9 ? new T.Vector3(1,0,0) : new T.Vector3(0,1,0)).normalize();
+    const other = axis.clone().cross(cross);
+    color.setHex(dye);
+    for (let i=0;i<=6;i++) {
+      const angle = i*PI/3;
+      const delta = cross.clone().multiplyScalar(cos(angle)*r).addScaledVector(other,sin(angle)*r);
+      const k = positions.length/3;
+      positions.push(...delta.clone().add(a).toArray(),...delta.add(b).toArray());
+      colors.push(...color.toArray(),...color.toArray());
+      uv.push(0,i/6,1,i/6);
+      if(i) triangles.push(k-2,k,k+1,k-2,k+1,k-1);
+    }
+  }
+  build(section,oval,pole);
+  const g = new T.BufferGeometry();
+  for (const [name,values,size] of [['position',positions,3],['color',colors,3],['uv',uv,2]]) {
+    g.setAttribute(name,new T.Float32BufferAttribute(values,size));
+  }
+  g.setIndex(triangles);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Clothes, head coverings and tools are chosen independently of the route.
+function wardrobe(part) {
+  for(const woman of [false,true]) {
+    const hem = woman ? .19 : .51;
+    part(woman ? 'skirt' : 'robe',(s)=>{
+      s(0xf7efe3,[[hem,woman?.294:.251,.205],[hem+.05,woman?.293:.248,.203],
+        [.89,.211,.159],[1.07,.17,.126],[1.15,.19,.139],[1.28,.207,.141],
+        [1.355,.216,.127],[1.398,.169,.109],[1.434,.07,.064]],18,.064);
+      s(0x645749,[[hem,.258+(woman?.047:0),.21],[hem+.024,.256+(woman?.047:0),.21]],18,.063);
+    },'cloth');
+  }
+  part('collar',(s,o,p)=>{
+    s(skin,[[1.394,.069],[1.544,.059]]);
+    s(0x3c322c,[[.991,.207,.158],[1.046,.197,.152],[1.065,.179,.14]],14);
+    p(0x352b28,.026,[.065,1.411,.065],[.013,1.27,.154]);
+    p(0xcbbe9d,.019,[-.068,1.414,.069],[.005,1.27,.147]);
+    p(0x443931,.027,[.013,1.27,.154],[-.135,1.074,.111]);
+    p(0x635038,.012,[-.093,1.046,.139],[-.133,.804,.186]);
+    o(0x997248,-.09,1.03,.151,.028,.028,.022);
+  });
+  part('sleeve',s=>s(0xfff9ef,[[-.55,.059,.061,0,.094],[-.537,.082,.083,0,.09],
+    [-.31,.097,.087,0,.013],[-.21,.092,.084],[-.056,.094,.098],[.033,.065],[.066,.016]],12,.049),'cloth');
+  part('hand',(s,o)=>{
+    s(0x493f36,[[-.571,.062,.066,0,.101],[-.527,.087,.084,0,.091]]);
+    o(skin,0,-.614,.119,.039,.077,.036);
+    o(skin,.022,-.6,.146,.022,.047,.017,6);
+  });
+  part('trousers',s=>s(0x423c32,[[-.485,.069],[-.444,.088],[-.248,.09],[-.04,.091],[.036,.076]],9,.069));
+  part('shin',s=>{
+    s(0x917959,[[-.448,.043],[-.331,.049],[-.166,.069],[.048,.069]],8);
+    for(const y of [-.301,-.18,-.078]) {
+      const r = y<-.2 ? .061 : .073;
+      s(0x554233,[[y,r],[y+.022,r]],8);
+    }
+  });
+  part('shoe',(s,o)=>o(0x322a27,0,.051,.054,.064,.053,.148));
+  part('hair',(s,o)=>{
+    o(hair,0,.02,-.033,.087,.106,.085);
+    for(const side of [-1,1]) o(skin,side*.078,-.023,0,.014,.029,.017,6);
+  });
+  part('wrap',(s,o)=>{
+    s(0x2a2524,[[.04,.091,.108],[.086,.095,.106],[.138,.065,.069],[.147,.005]]);
+    o(hair,0,.134,-.056,.041,.049,.047);
+    o(hair,-.035,.051,-.108,.036,.077,.019);
+  });
+  part('knot',(s,o,p)=>{
+    o(hair,0,.084,-.022,.094,.06,.112);
+    o(hair,.004,.149,-.033,.064,.049,.058);
+    p(0xcca571,.006,[-.082,.126,-.047],[.103,.163,-.039]);
+    o(0x9e4226,.073,.156,-.042,.027,.027,.02);
+  });
+  part('hat',s=>{
+    s(0xb28c56,[[.067,.241],[.076,.244],[.177,.055],[.181,.001]],16);
+    s(0x57442d,[[.068,.245],[.077,.245]],16);
+  },'cloth');
+  part('guard',s=>s(hair,[[.035,.093,.111],[.117,.094,.092],[.14,.081,.084],[.144,.004]]));
+  part('staff',(s,o,p)=>p(oak,.022,[.164,.331,-.128],[.173,1.09,.072]));
+  part('basket',(s,o,p)=>{
+    s(0x976537,[[-.301,.01],[-.298,.128],[-.112,.169],[-.091,.174]]);
+    s(0x684629,[[-.13,.175],[-.105,.176]]);
+    o(0xbc9a6d,0,-.105,0,.164,.064,.164);
+    for(const sign of [-1,1]) p(reed,.012,[0,-.112,sign*.16],[0,.012,0]);
+  },'cloth');
+  part('pack',(s,o,p)=>{
+    o(0xb7996c,0,1.188,-.225,.209,.23,.172);
+    for(const sign of [-1,1]) {
+      p(oak,.015,[sign*.126,1.41,-.139],[sign*.143,1.317,.129]);
+      p(oak,.012,[sign*.143,1.317,.129],[sign*.14,1.035,.107]);
+    }
+  },'cloth');
+}
+
+function freight(part) {
+  part('cart',(s,o,p)=>{
+    p(oak,.055,[-.33,.356,1.32],[.33,.356,1.32]);
+    for(const sign of [-1,1]) {
+      p(oak,.039,[.233*sign,.827,.461],[.19*sign,.424,1.72]);
+      p(oak,.04,[.2*sign,.39,1.32],[.2*sign,.61,1.32]);
+      p(oak,.034,[.2*sign,.59,.93],[.2*sign,.59,1.8]);
+      for(const y of [.728,.938]) {
+        o(y>.8 ? 0xa9936e : 0x807256,.243*sign,y,1.36,.177,.144,.53);
+      }
+      for(const z of [1.13,1.62]) p(0x533822,.016,[.371*sign,.581,z],[.225*sign,1.082,z]);
+    }
+  });
+  part('wheel',(s,o,p)=>{
+    for(let j=0;j<16;j++) {
+      const at = i=>[0,.335*sin(i*PI/8),.335*cos(i*PI/8)];
+      p(oak,.022,at(j),at(j+1));
+      if(j%2===0) p(reed,.014,[0,0,0],at(j));
+    }
+  });
+  part('camel',(s,o,p)=>{
+    const fur=0xae8051;
+    o(fur,0,1.206,0,.389,.448,.94,14);
+    for(const sign of [-1,1]) {
+      o(fur,0,1.572,.353*sign,.263,.398,.314);
+      o(0x8f6545,.206*sign,1.207,.609,.156,.321,.225);
+      o(reed,.406*sign,1.322,0,.195,.31,.501);
+      for(const z of [-.27,.27]) {
+        p(oak,.023,[.58*sign,1.096,z],[.571*sign,1.571,z]);
+        p(oak,.024,[.571*sign,1.571,z],[.1*sign,1.78,z]);
+      }
+    }
+    s(fur,[[1.006,.15,.185,0,.674],[1.099,.21,.216,0,.768],
+      [1.32,.172,.235,0,.998],[1.58,.143,.17,0,1.053],[1.97,.102,.113,0,1.115]]);
+    o(fur,0,1.957,1.181,.121,.158,.238);
+    o(0x785136,0,1.883,1.354,.102,.083,.136);
+    for(const sign of [-1,1]) {
+      o(fur,.075*sign,2.086,1.065,.032,.085,.054);
+      o(hair,.105*sign,1.991,1.238,.014,.023,.023);
+      p(oak,.018,[.094*sign,1.854,1.316],[.114*sign,2.028,1.109]);
+    }
+    p(oak,.022,[0,1.397,-.793],[.11,.711,-.983]);
+  });
+  part('hoof',s=>{
+    s(0x98683f,[[-1.078,.044],[-.94,.04],[-.572,.059],[-.549,.076],[-.485,.058],[-.22,.117],[.029,.139]],8);
+    s(0x352924,[[-1.124,.077,.102,0,.033],[-1.05,.068,.071],[-1.013,.056]],8);
+  });
+}
+
+export function buildCitizens(T,scene,surfaces={}) {
+  const routes = [
+    street(-96,5.48,-14,5.48,.77,16,.89,23),
+    street(5.36,-20.12,5.36,2.98,.47,14,.81,1,true),
+    street(4,5.4,4,88,.91,42,.92,11),
+    street(-72,67,87,67,1.03,48,1.02,7),
+    street(-40,-15.88,2,-15.88,.293,10,.69,4),
+    street(9,-15.88,44,-15.88,.293,9,.74,12)
+  ];
+  const standing = [
+    [-65.82,13.2,1.6,'vendor'],[-64.15,12.83,-1.3,'woman'],
+    [6.53,-6.28,-1.94,'vendor'],[6.83,-6.96,-.53,'woman'],
+    [6.67,-11.25,-1.59,'elder'],[2.44,36.7,2.5,'guard'],[5.61,36.7,-2.6,'guard'],
+    [6.53,55.3,-.53,'woman'],[6.18,56.11,2.78,'vendor'],[1.82,60.33,1.34,'elder']
+  ];
+  const people=[];
+  function person(job,opts) {
+    const i=people.length, female=job==='woman', old=job==='elder';
+    const dye=job==='guard' ? 0x393e45 : dyes[i*5%dyes.length];
+    people.push({...opts,job,face:(female && surfaces.women ? 'woman' : 'man')+(old ? 1 : (i*13+1)%3),
+      cap:female ? 'knot' : job==='guard' ? 'guard' : job==='camel' || i%6===1 ? 'hat' : 'wrap',
+      dye:new T.Color(dye).multiplyScalar(1.32), scale:(female?.91:old?.94:1)+.043*sin(i*4),seed:i*2.4});
+  }
+  routes.forEach((route,ri)=>{
+    for(let j=0;j<route.count;j++) {
+      const job=ri===0 && (j===0 || j===9) ? 'camel'
+        : (ri===2 || ri===3) && j%13===3 ? 'cart'
+        : ['worker','woman','carrier','elder','woman','worker','vendor'][people.length%7];
+      const offset=route.phase+(j+.178*sin(j*7.81))*route.lap/route.count;
+      person(job,{route,offset,ri});
+    }
+  });
+  for(const [x,z,yaw,job] of standing) person(job,{x,z,yaw,y:heightAt(z)});
+  const group = new T.Group();
+  group.name='汴京行旅';
+  const batches=new Map();
+  function batch(id,geometry,map) {
+    const material=new T.MeshStandardMaterial({map:map||null,vertexColors:true,roughness:.88,side:T.DoubleSide});
+    const mesh=new T.InstancedMesh(geometry,material,people.length*2);
+    mesh.name=id;
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.frustumCulled=false;
+    mesh.count=0;
+    group.add(mesh);
+    batches.set(id,mesh);
+  }
+  const part=(id,build,map)=>batch(id,model(T,build),surfaces[map]);
+  wardrobe(part);
+  freight(part);
+  for(const [i,role] of ['vendor','boatman','porter'].entries()) {
+    const face=makeHead(T,role,surfaces,true).children[0].geometry;
+    batch('man'+i,face,surfaces.faces);
+    if(surfaces.women) {
+      const g=face.clone();
+      const [cx,eye,chin]=[[366,300,666],[1090,295,684],[1813,298,681]][i];
+      const [u,v,end]=[[374,315,670],[1090,310,674],[1816,310,671]][i];
+      const uv=g.attributes.uv;
+      for(let k=0;k<uv.count;k++) {
+        const delta=(1-uv.getY(k))*724-eye;
+        uv.setXY(k,(u+(uv.getX(k)*2172-cx)*.95)/2172,1-(v+delta*(end-v)/(chin-eye))/724);
+      }
+      batch('woman'+i,g,surfaces.women);
+    }
+  }
+  scene.add(group);
+  const frame=new T.Object3D(), root=new T.Matrix4(), torso=new T.Matrix4();
+  const head=new T.Matrix4(), thigh=new T.Matrix4(), arm=new T.Matrix4(), spare=new T.Matrix4();
+  function local(dest,parent,x,y,z,pitch=0,yaw=0,roll=0,s=1) {
+    frame.position.set(x,y,z);
+    frame.rotation.set(pitch,yaw,roll,'YXZ');
+    frame.scale.setScalar(s);
+    frame.updateMatrix();
+    return parent ? dest.multiplyMatrices(parent,frame.matrix) : dest.copy(frame.matrix);
+  }
+  function draw(id,matrix,tint) {
+    const mesh=batches.get(id);
+    if(tint) mesh.setColorAt(mesh.count,tint);
+    mesh.setMatrixAt(mesh.count++,matrix);
+  }
+
+  const camel={};
+  function update(seconds,camera) {
+    for(const mesh of batches.values()) mesh.count=0;
+    for(const citizen of people) {
+      const {route,job,scale,seed,dye}=citizen;
+      // A brief stop every 16 s. All members of a lane share its clock so
+      // loaded carts never catch another walker when the queue slows down.
+      const t=route ? seconds+route.phase : seconds;
+      const remainder=t%16;
+      const travel=route ? route.speed*(t-max(0,remainder-14)-2*Math.floor(t/16)) : 0;
+      const distance=(citizen.offset||0)+travel;
+      if(route) {
+        route.sample(distance,citizen);
+        // Keep vehicles on the firmer ruts and let walkers drift out of file.
+        // Narrow the stream on the approach to the gate and at crossings.
+        if(job!=='cart' && job!=='camel') {
+          const spread=.57*sin(seed+travel*.37)+.38*cos(seed*.7);
+          if(citizen.ri===2) {
+            const clear=min(1,max(0,abs(citizen.z-40)-5)/4);
+            citizen.x+=spread*(.17+.59*clear);
+          } else if(citizen.ri===3 || citizen.ri===0) citizen.z+=spread*.67;
+        }
+      }
+      const {x,y,z,yaw}=citizen;
+      if(camera && (x-camera.position.x)**2+(z-camera.position.z)**2>115**2) continue;
+      const phase=travel*TAU/(1.22*scale)+seed;
+      const walking=route ? min(1,remainder*3,max(0,14-remainder)*3) : 0;
+      const isCart=job==='cart', loaded=isCart || job==='carrier';
+      const lean=loaded?.129:job==='elder'?.087:.019;
+      const bounce=walking*.026*abs(sin(phase))+.004*sin(2*t+seed);
+      local(root,null,x,y,z,0,yaw,0,scale);
+      local(torso,root,0,bounce,0,lean,walking*.052*cos(phase),.027*walking*sin(phase));
+      torso.elements[14]-=cos(yaw)*lean*scale;
+      torso.elements[12]-=sin(yaw)*lean*scale;
+      draw(job==='woman'?'skirt':'robe',torso,dye);
+      draw('collar',torso);
+      if(job==='carrier') draw('pack',torso);
+      local(head,torso,0,1.584,.015,-lean*.7+.04*sin(2*t+seed),.29*sin(.83*t+seed));
+      draw(citizen.face,head);
+      draw('hair',head);
+      draw(citizen.cap,head);
+      if(job==='guard') draw('staff',torso);
+      for(const side of [-1,1]) {
+        const step=phase+(side===1?0:PI);
+        const lift=walking*max(0,-sin(step));
+        const reach=walking*.296*cos(step);
+        const slope=route?.bridge ? (heightAt(z+reach*cos(yaw)*scale)-y)/scale : 0;
+        const ankle=.084+.105*lift+slope;
+        const drop=.889-ankle;
+        const bend=Math.acos(min(1,Math.hypot(drop,reach)/.875));
+        const angle=-atan2(reach,drop)-bend;
+        local(thigh,root,side*.109,.889,0,angle);
+        draw('trousers',thigh);
+        draw('shin',local(spare,thigh,0,-.444,0,2*bend));
+        draw('shoe',local(spare,root,side*.109,ankle-.084,reach));
+        const swing=isCart ? -.59 : walking*.34*cos(step)-.04;
+        local(arm,torso,side*.208,1.337,0,swing,0,side*(isCart?.045:.128));
+        draw('sleeve',arm,dye);
+        draw('hand',arm);
+        if(side===1 && job==='vendor') draw('basket',local(spare,arm,0,-.629,.12,-swing-lean,0,-.128));
+      }
+      if(isCart) {
+        draw('cart',root);
+        draw('wheel',local(spare,root,0,.356,1.32,travel/(scale*.335)));
+      }
+      if(job==='camel') {
+        route.sample(distance-2.33,camel);
+        local(root,null,camel.x,0,camel.z,0,camel.yaw);
+        draw('camel',local(spare,root,0,bounce,0));
+        for(const lateral of [-1,1]) for(const end of [-1,1]) {
+          const stride=walking*.23*sin(travel*3.6+lateral*PI/2+end*.41);
+          draw('hoof',local(spare,root,lateral*.212,1.124,end*.592,stride));
+        }
+      }
+    }
+    for(const mesh of batches.values()) {
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+    }
+  }
+  update(0);
+  return {update,count:people.length};
+}

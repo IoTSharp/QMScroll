@@ -42,9 +42,10 @@ function sculpt(T, index, distant) {
       const u = Math.max(-222, Math.min(222, x * 3.09));
       // Fold the projection into a strip of temple skin behind the ears.
       const sideBlend = T.MathUtils.smoothstep(f, -.04, .35);
-      uv.push((cx + u * sideBlend + 152 * (1 - sideBlend)) / 2172,
+      const temple = distant ? 152 : Math.sign(x)*163;
+      uv.push((cx + u * sideBlend + temple * (1 - sideBlend)) / 2172,
         1 - Math.max(6, v * sideBlend + 378 * (1 - sideBlend)) / 724);
-      const shade = .71 + .29 * sideBlend;
+      const shade = (.71 + .29 * sideBlend) * (distant ? 1 : 1-.24*bulge(y+118,13)-.14*bulge(y-50,22));
       colors.push(shade, shade, shade);
       if (row && j) {
         const i = row * (n + 1) + j;
@@ -100,23 +101,55 @@ export function makeHead(T, role, surfaces, distant = false) {
     const hat = part(new T.CylinderGeometry(.036,.246,.104,52,4,true),straw,0,.126,-.022);
     hat.rotation.x = -.09;
     straw.side = T.DoubleSide;
-    for (const r of [.04,.145,.235,.246]) {
-      const edge = part(new T.TorusGeometry(r,.003,6,56),material(0x664323));
+    // Tension hoops and hand-split bamboo ribs follow the conical brim.
+    const cane = material(0x835b34);
+    for (const r of [.04,.084,.145,.193,.235,.246]) {
+      const edge = part(new T.TorusGeometry(r,r>.231 ? .0028 : .0015,6,56),cane);
       edge.rotation.x = Math.PI/2;
       edge.position.set(0,.052 - (r-.036)*.495,0);
       hat.add(edge);
     }
+    const ribs = new T.InstancedMesh(new T.CylinderGeometry(.0014,.0018,.232,5),cane,32);
+    const axis = new T.Vector3(0,1,0);
+    const rib = new T.Object3D();
+    for (let i=0;i<32;i++) {
+      const a=i*Math.PI/16;
+      const x=Math.cos(a),z=Math.sin(a);
+      rib.position.set(.141*x,-.001,.141*z);
+      rib.quaternion.setFromUnitVectors(axis,new T.Vector3(x,-.495,z).normalize());
+      rib.updateMatrix();
+      ribs.setMatrixAt(i,rib.matrix);
+    }
+    hat.add(ribs);
+    for (const s of [-1,1]) {
+      const upper = new T.Vector3(s*.088,.094,.023);
+      const lower = new T.Vector3(s*.022,-.114,.052);
+      const tie = part(new T.CylinderGeometry(.0019,.0021,upper.distanceTo(lower),7),cane);
+      tie.position.copy(upper).lerp(lower,.5);
+      tie.quaternion.setFromUnitVectors(axis,upper.sub(lower).normalize());
+    }
     oval(straw,0,.177,-.027,.038,.009,.038);
   } else {
-    oval(cap,0,.085,-.024,.09,.063,.11);
+    const top = oval(cap,0,.085,-.024,.09,.063,.11);
+    top.rotation.z = index===2 ? .11 : -.09;
     oval(cap,.012,.126,-.056,.051,.043,.059).rotation.z = -.29;
     for (let j=0;j<4;j++) {
-      const fold = part(new T.TorusGeometry(.081,.0105,10,48),cap,0,.048+j*.011,-.01);
+      const wrap = new T.TorusGeometry(.081,.0105,10,48);
+      const p = wrap.attributes.position;
+      for (let i=0;i<p.count;i++) {
+        const a = Math.atan2(p.getY(i),p.getX(i));
+        const sag = .004*Math.sin(2*a+.46*j)+.0018*Math.sin(5*a+.53*j);
+        p.setXYZ(i,p.getX(i),p.getY(i),p.getZ(i)+sag);
+      }
+      wrap.computeVertexNormals();
+      const fold = part(wrap,cap,0,.048+j*.011,-.01);
       fold.scale.y = 1.19;
       fold.rotation.set(Math.PI/2+.08*j,0,.04);
       fold.rotateY(.07 - .043*j);
     }
-    oval(cap,-.041,.023,-.107,.032,.081,.019).rotation.z=-.4;
+    const knot = oval(cap,-.041,.023,-.107,.032,.081,.019);
+    knot.rotation.z=-.4;
+    oval(cap,-.012,.064,-.118,.046,.027,.023).rotation.z=.36;
   }
   return head;
 }

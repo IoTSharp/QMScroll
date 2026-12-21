@@ -58,10 +58,23 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
         const t = (j / sides - .5) * 2 * Math.PI;
         const fold = .56 * Math.sin(7 * t + length * 11) + .28 * Math.sin(11 * t - length * 6)
           + .16 * Math.sin(4 * t + length * 25);
-        const scale = 1 + pleat * fold;
+        // Tension lines converge on the sash, where the loose upper garment
+        // bunches. The elbows gather across the grain as the forearms bend.
+        let wrinkle = 0;
+        if (!bystander && tint === dye && parent === chest) {
+          const height = points[i].y;
+          const slope = height - .065 * Math.sin(t) + .013 * Math.sin(3*t);
+          const pressure = Math.exp(-((height-1.124)**2)/.012);
+          wrinkle = pressure * (.044*Math.cos(91*slope) + .021*Math.sin(177*slope));
+          wrinkle += Math.sin(t*14+length*17)*.022*(.5+.5*Math.cos(t));
+        } else if (!bystander && tint === dye && parent !== hips) {
+          const phase = length*87 + Math.sin(t*2)*1.45;
+          wrinkle = .047*Math.sin(phase) + .022*Math.sin(phase*2+1);
+        }
+        const scale = 1 + pleat * fold + wrinkle;
         const position = center.clone().addScaledVector(axis, rx * Math.sin(t) * scale)
           .addScaledVector(normal, rz * Math.cos(t) * scale);
-        const shade = Math.min(1.05, 1 + pleat * (fold * 2 - .5)) * occlusion;
+        const shade = Math.min(1.09, 1 + pleat * (fold * 2 - .5) + wrinkle * 3.3) * occlusion;
         const k = positions.length / 3;
         positions.push(position.x, position.y, position.z);
         colors.push(color.r * shade, color.g * shade, color.b * shade);
@@ -93,14 +106,24 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   // A short, bloused jacket over a separate flared skirt. Waist wraps hide
   // the moving join while the shoulders and the collar rise with the breath.
   const hem = boat ? .72 : shop ? .62 : .48;
-  robe(hips, dye, [
-    [0, hem, .015, .244, .194], [0, hem + .04, .014, .24, .189],
-    [0, .82, .006, .216, .157], [0, .93, 0, .193, .145], [0, 1.045, 0, .163, .115]
-  ], .09, 48);
-  robe(hips, border, [[0, hem - .002, .015, .247, .196], [0, hem + .019, .015, .246, .195]], .09, 48);
+  const skirt = [[0, hem, .015, .244, .194], [0, hem + .04, .014, .24, .189],
+    [0, .82, .006, .216, .157], [0, .93, 0, .193, .145], [0, 1.045, 0, .163, .115]];
+  if (!bystander) {
+    skirt.splice(1,0,[0,hem+.018,.015,.243,.192]);
+    skirt.splice(3,0,[0,(hem+.86)/2,.01,.234,.175]);
+  }
+  sweep(hips,dye,skirt,48,.115,cloth,true);
+  sweep(hips,border,[[0, hem - .002, .015, .249, .199], [0, hem + .019, .015, .247, .196]],48,.115,cloth,true);
+  if (!bystander) {
+    sweep(hips,linen,[[0,hem+.014,.015,.248,.198],[0,hem+.017,.015,.248,.198]],48,.115,cloth,true);
+  }
+  const skirtEnd = batches.get(hips).get(cloth).positions.length;
   sweep(chest, dye, [
     [0, 1.003, 0, .16, .113], [0, 1.05, 0, .185, .134], [0, 1.076, 0, .194, .141],
-    [0, 1.11, 0, .182, .133], [0, 1.19, .002, .196, .14], [0, 1.27, .005, .216, .14],
+    [0, 1.11, 0, .182, .133],
+    ...(bystander ? [] : [[0,1.123,0,.185,.134],[0,1.139,0,.189,.135],
+      [0,1.157,0,.192,.136],[0,1.174,.001,.195,.139]]),
+    [0, 1.19, .002, .196, .14], [0, 1.225,.004,.207,.141], [0, 1.27, .005, .216, .14],
     [0, 1.34, .002, .236, .122], [0, 1.375, 0, .221, .108], [0, 1.406, 0, .142, .087],
     [0, 1.43, 0, .087, .075], [0, 1.445, 0, .068, .066], [0, 1.445, 0, .045, .045]
   ], 48, .049, cloth, true);
@@ -124,9 +147,11 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   }
   robe(hips, border, [[0, .965, 0, .19, .142], [0, .998, 0, .184, .137], [0, 1.05, 0, .191, .143]], .022);
   robe(hips, shop ? 0x3d4f50 : 0x877050, [[0, .988, 0, .189, .143], [0, 1.015, 0, .188, .141], [0, 1.039, 0, .192, .145]], .025);
+  const sashStart = batches.get(hips).get(cloth).positions.length;
   for (const s of [-1, 1]) {
-    robe(hips, border, [[.086 + s * .049, .77 + s * .05, .15, .022, .013],
-      [.085 + s * .03, .87, .153, .023, .015], [.086, .956, .132, .024, .011], [.09, 1.035, .124, .03, .026]], .13, 16);
+    robe(hips, border, [[.086 + s * .049, .77 + s * .05, .207, .022, .009],
+      [.085+s*.042,.835+s*.035,.199,.022,.01],[.085 + s * .03, .87, .184, .023, .012],
+      [.086+s*.018,.92,.17,.025,.013],[.086, .956, .149, .024, .011], [.09, 1.035, .128, .03, .026]], .13, 16);
   }
 
   for (const s of [-1, 1]) {
@@ -182,6 +207,11 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
       sweep(parent, skin, [[...local(a, 0, -.031), .011], [...local(a, -.026, -.021), .011],
         [...local(a, -.032, .003), .010], [...local(a, -.019, .027), .009],
         [...local(a, .004, .032), .008], [...local(a, .011, .03), .004]], 8);
+      // A bent fingertip leaves only the rounded nail visible against the pole.
+      sweep(parent, boat ? 0xc88e71 : 0xd29c7b, [
+        [...local(a,-.009,.039),.002,.001],[...local(a,-.005,.040),.005,.0013],
+        [...local(a,.003,.040),.0045,.001],[...local(a,.005,.039),.002,.0008]
+      ],8);
     }
     sweep(parent, skin, [[...local(-s * .031, .03, -.028), .02], [...local(-s * .039, .032, .002), .015],
       [...local(-s * .023, .028, .023), .013], [...local(-s * .012, .018, .029), .009]], 9);
@@ -202,6 +232,13 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
     }
     sweep(parent, skin, [[...point(-.021, .034, .004), .021], [...point(-.046, .051, .014), .016],
       [...point(-.06, .077, .022), .012], [...point(-.067, .092, .027), .006]], 10);
+    if (shop) {
+      // Thenar pad and the creases of the open palm.
+      sweep(parent, skin, [[...point(-.01,.023,.011),.009],[...point(-.017,.04,.016),.016,.011],
+        [...point(-.017,.055,.015),.014,.01],[...point(-.012,.065,.012),.006]],12);
+      cord(parent,0x965e46,.0008,[point(-.026,.071,.017),point(-.004,.065,.021),point(.024,.06,.017)]);
+      cord(parent,0x965e46,.0007,[point(-.016,.08,.018),point(.009,.076,.019),point(.031,.077,.014)]);
+    }
   }
 
   function load(parent, [x, y, z]) {
@@ -232,7 +269,7 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
     }
   }
 
-  const grips = bystander ? [] : boat ? [[-.254, .944, .374], [.234, 1.31, .374]] : [[-.364, .757, .15]];
+  const grips = boat ? [[-.254, .944, .374], [.234, 1.31, .374]] : bystander ? [] : [[-.364, .757, .15]];
   if (boat) {
     const tip = x => [x, grips[0][1] + (x - grips[0][0]) * .75, .374];
     cord(chest, 0xd0a46d, .019, [tip(-2.26), tip(1.15)], wood);
@@ -253,11 +290,15 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
     const upper = t => v(shoulder).lerp(v(elbow), t).toArray();
     const lower = t => v(elbow).lerp(v(wrist), t).toArray();
     robe(arm, dye, [[...upper(-.18), .034], [...upper(-.078), .073], [...upper(.12), .089],
-      [...upper(.4), .086], [...upper(.76), .094], [...upper(.86), .089], [...upper(.995), .10],
+      [...upper(.4), .086], [...upper(.56),.087],[...upper(.625),.094],[...upper(.695),.089],
+      [...upper(.76), .094], [...upper(.86), .089], [...upper(.995), .10],
       [...upper(1.119), .086], [...upper(1.225), .057], [...upper(1.25), .008]], .084, 28);
     const end = boat ? .435 : shop ? .64 : .874;
     robe(forearm, dye, [[...lower(-.02), .091], [...lower(end * .56), .094],
-      [...lower(end * .81), .083], [...lower(end), .076], [...lower(end + .018), .037]], .067, 26);
+      [...lower(end * .68),.098],[...lower(end * .81), .083], [...lower(end), .076], [...lower(end + .018), .037]], .067, 26);
+    if (!bystander) {
+      robe(forearm, linen, [[...lower(end-.067),.098],[...lower(end-.053),.098]],.039,26);
+    }
     robe(forearm, boat ? 0x91876b : border, [[...lower(end - .129), .088],
       [...lower(end - .084), .096], [...lower(end + .025), .087], [...lower(end + .033), .028]], .039, 26);
     sweep(forearm, skin, [[...lower(.01), .047], [...lower(.28), .051, .046],
@@ -281,6 +322,9 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
       meshData.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
       meshData.setIndex(data.indices);
       meshData.computeVertexNormals();
+      if (!bystander && parent === hips && map === cloth) {
+        actor.userData.updateCloth = clothMotion(meshData, chest, hem, skirtEnd, sashStart);
+      }
       if (!materials.has(map)) materials.set(map, new THREE.MeshStandardMaterial({
         map, vertexColors: true, roughness: map === cloth ? .94 : .75, side: THREE.DoubleSide
       }));
@@ -295,8 +339,9 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
     bone.name + '.rotation[' + axis + ']', [0, .24 * time, .5 * time, .75 * time, time], values, THREE.InterpolateSmooth);
   const tracks = [
     track(chest, 'x', boat ? [.089, .121, .075, .055, .089] : [.013, .002, -.009, .002, .013]),
-    track(chest, 'y', [-.036, 0, .041, .009, -.036]),
-    track(neck, 'y', [0, .146, .096, -.104, 0]),
+    track(chest, 'y', boat ? [-.078,.022,.096,-.009,-.078] : [-.046, 0, .062, .009, -.046]),
+    track(chest, 'z', boat ? [-.041,.024,.068,-.011,-.041] : [0,-.022,.005,.02,0]),
+    track(neck, 'y', boat ? [.034,.26,.12,-.25,.034] : [0, .185, .096, -.167, 0]),
     track(neck, 'x', boat ? [-.22, -.25, -.199, -.164, -.22] : [.017, -.03, -.07, -.04, .017])
   ];
   if (freeArm) tracks.push(track(freeArm, 'x', shop ? [0, -.26, -.09, -.18, 0] : [0, -.05, -.01, .05, 0]));
@@ -305,4 +350,45 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   mixer.clipAction(clip).play();
   actor.userData.mixer = mixer;
   return actor;
+}
+
+// Two independent damped pendula, one for the weighted hem and another
+// for the lighter waist ties. Pin the upper rows and bend by distance from
+// the belt. The rest coordinates are never integrated, avoiding mesh drift.
+function clothMotion(geometry, chest, hem, skirtEnd, sashStart) {
+  const position = geometry.attributes.position;
+  const rest = position.array.slice();
+  const pendula = [{angle:0, speed:0, length:1-hem}, {angle:0,speed:0,length:.23}];
+  let lastYaw = chest.rotation.y;
+  return (dt, time, wind=.5) => {
+    if (!(dt>0) || !Number.isFinite(time)) return;
+    const duration = Math.min(dt,.08);
+    const steps = Math.ceil(duration*90);
+    const h = duration/steps;
+    const yawRate = Math.max(-1,Math.min(1,(chest.rotation.y-lastYaw)/duration));
+    lastYaw = chest.rotation.y;
+    const gust = Math.min(1,Math.max(0,wind))*(.68+.41*Math.sin(time*2.7)+.28*Math.sin(time*4.7));
+    for (let j=0;j<2;j++) {
+      const p=pendula[j];
+      const force = gust*(j ? 2.4 : 1.18) - yawRate*1.4;
+      for (let s=0;s<steps;s++) {
+        p.speed += h*((force-9.81*Math.sin(p.angle))/p.length - p.speed*5.7);
+        p.angle += h*p.speed;
+      }
+    }
+    for (let i=0;i<rest.length;i+=3) {
+      if (i>=skirtEnd && i<sashStart) continue;
+      const tie = i>=sashStart;
+      const p = pendula[tie ? 1 : 0];
+      const drop = Math.max(0,.08-rest[i+1]);
+      const angle = p.angle*Math.min(1,drop/p.length);
+      const displacement = drop*Math.sin(angle);
+      // Allow a little more lift on the downwind side of each pleat.
+      position.array[i] = rest[i]+displacement*(tie ? 1 : .48+.42*rest[i]/.25);
+      position.array[i+1] = rest[i+1] + drop*(1-Math.cos(angle));
+      position.array[i+2] = rest[i+2]+Math.abs(displacement)*(tie ? .46 : .29*rest[i+2]/.21);
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+  };
 }

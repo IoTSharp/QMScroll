@@ -438,7 +438,7 @@ function openStage(view) {
   openOverlay('stage3d-overlay');
   window.QMScroll3D.open(view);
 }
-$('#toggle-3d').onclick = ()=>openStage('quay');
+$('#toggle-3d').onclick = ()=>openStage(({field:'field',bridge:'aerial',city:'market'})[state.location]);
 $('#building-study').onclick = ()=>openStudy();
 $('#toggle-mode').onclick = ()=>{
   state.photo = !state.photo;
@@ -474,6 +474,7 @@ sceneCanvas.onpointermove = event=>{
 };
 
 window.addEventListener('keydown',e=>{
+  if (e.defaultPrevented) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if (key==='escape') { closeOverlays(); return; }
@@ -525,4 +526,5 @@ function tick(now) {
 
 setupWebGPU();
 setLocation('field');
+if (location.hash!=='#gallery' && window.QMScroll3D) openStage('aerial');
 requestAnimationFrame(tick);
