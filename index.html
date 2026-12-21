@@ -23,6 +23,7 @@
         </div>
         <div class="top-actions">
           <div class="status-chip" id="render-status"><span class="status-dot"></span>正在检测渲染器</div>
+          <button class="icon-button three-button" id="toggle-3d" aria-label="打开三维资产试验场" title="三维资产试验场">3D</button>
           <button class="icon-button" id="toggle-atmosphere" aria-label="切换氛围模式" title="氛围模式（V）">◐</button>
           <button class="icon-button" id="toggle-map" aria-label="打开卷轴地图" title="卷轴地图（M）">⌘</button>
           <button class="icon-button" id="toggle-help" aria-label="打开操作说明" title="操作说明（?）">?</button>
@@ -158,8 +159,28 @@
         </div>
       </section>
 
+      <section class="overlay stage3d-overlay" id="stage3d-overlay" hidden>
+        <div class="stage3d-shell">
+          <div class="stage3d-topbar">
+            <div><div class="overlay-kicker">PHASE 04 / 3D ASSET LAB</div><h3>宋境 · 三维资产试验场</h3><p>高精度人物、PBR 材质、骨骼动作、空间声场和 NPC 调度的运行骨架。</p></div>
+            <div class="stage3d-actions"><button class="stage3d-action" id="enable-3d-audio">开启空间音频</button><button class="close-button" data-close="stage3d-overlay" aria-label="关闭三维试验场">×</button></div>
+          </div>
+          <div class="stage3d-viewport"><canvas id="scene3d-canvas" aria-label="三维资产试验场画布"></canvas><div class="stage3d-reticle"></div><div class="stage3d-status" id="stage3d-status">正在准备 3D 运行时…</div><div class="stage3d-legend"><span><i class="legend-dot near"></i>近景骨骼</span><span><i class="legend-dot mid"></i>中景 LOD</span><span><i class="legend-dot far"></i>远景实例</span></div></div>
+          <div class="stage3d-footer"><div><span>资产清单</span><strong id="asset-count">0 个角色 · 0 套材质 · 0 条声音</strong></div><div><span>NPC 调度</span><strong id="npc-count">0 / 0 活跃 · 固定步长 30Hz</strong></div><div><span>渲染管线</span><strong id="pipeline-readout">WebGL PBR · WebGPU 背景</strong></div><div><span>动作状态</span><strong id="animation-readout">待机 · 观察</strong></div></div>
+        </div>
+      </section>
+
       <div class="grain" aria-hidden="true"></div>
     </main>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.181.1/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.1/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="./scene3d.js"></script>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

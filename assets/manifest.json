@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "project": "QMScroll",
+  "phase": "04-3d-asset-lab",
+  "notes": "Only assets with explicit provenance and redistribution rights may be placed under assets/. The current 3D lab uses procedural placeholders so the runtime can be validated before licensed GLB and audio files arrive.",
+  "characters": [
+    {
+      "id": "song_vendor_primary",
+      "role": "青帘小贩",
+      "format": "glb",
+      "path": null,
+      "status": "procedural-placeholder",
+      "rig": "humanoid",
+      "animationSource": "Mixamo-compatible humanoid retargeting",
+      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
+      "license": "project-owned model required"
+    },
+    {
+      "id": "song_boatman_primary",
+      "role": "汴河船工",
+      "format": "glb",
+      "path": null,
+      "status": "procedural-placeholder",
+      "rig": "humanoid",
+      "animationSource": "project-owned motion capture or Mixamo-compatible retargeting",
+      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
+      "license": "project-owned model required"
+    },
+    {
+      "id": "song_city_porter",
+      "role": "城门货郎",
+      "format": "glb",
+      "path": null,
+      "status": "procedural-placeholder",
+      "rig": "humanoid",
+      "animationSource": "project-owned motion capture or Mixamo-compatible retargeting",
+      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
+      "license": "project-owned model required"
+    }
+  ],
+  "materials": [
+    {
+      "id": "riverbank_earth_pbr",
+      "status": "planned",
+      "source": "https://ambientcg.com/",
+      "license": "CC0",
+      "channels": ["baseColor", "normal", "roughness", "ao"]
+    },
+    {
+      "id": "song_timber_pbr",
+      "status": "planned",
+      "source": "https://polyhaven.com/",
+      "license": "CC0",
+      "channels": ["baseColor", "normal", "roughness", "ao"]
+    },
+    {
+      "id": "silk_cloth_song_palette",
+      "status": "project-authored",
+      "source": "北宋服饰与故宫公开藏品资料",
+      "license": "project-owned"
+    },
+    {
+      "id": "river_water_physical",
+      "status": "procedural-placeholder",
+      "source": "three.js MeshPhysicalMaterial parameters",
+      "license": "runtime-generated"
+    }
+  ],
+  "animations": [
+    {
+      "id": "vendor_call",
+      "status": "procedural-placeholder",
+      "skeleton": "humanoid",
+      "source": "Mixamo-compatible retargeting or project motion capture",
+      "license": "verify per imported clip"
+    },
+    {
+      "id": "boatman_raise_pole",
+      "status": "planned",
+      "skeleton": "humanoid",
+      "source": "project motion capture",
+      "license": "project-owned"
+    },
+    {
+      "id": "porter_push_cart",
+      "status": "planned",
+      "skeleton": "humanoid",
+      "source": "project motion capture",
+      "license": "project-owned"
+    }
+  ],
+  "audio": [
+    {
+      "id": "riverbank_ambience",
+      "status": "procedural-placeholder",
+      "format": "wav",
+      "source": "runtime-generated positional noise placeholder",
+      "license": "runtime-generated"
+    },
+    {
+      "id": "vendor_call_near",
+      "status": "planned",
+      "format": "wav",
+      "source": "self-recorded or individually reviewed Freesound asset",
+      "license": "verify per recording"
+    },
+    {
+      "id": "bridge_boat_pole",
+      "status": "planned",
+      "format": "wav",
+      "source": "self-recorded or individually reviewed CC0 asset",
+      "license": "verify per recording"
+    }
+  ]
+}

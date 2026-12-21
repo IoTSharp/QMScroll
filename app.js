@@ -227,7 +227,8 @@ function toggleAtmosphere() { state.atmosphere=!state.atmosphere; document.query
 
 document.querySelectorAll('[data-location]').forEach(el=>el.addEventListener('click',()=>{setLocation(el.dataset.location);closeOverlays();}));
 document.querySelector('#toggle-map').addEventListener('click',()=>openOverlay('map-overlay')); document.querySelector('#toggle-help').addEventListener('click',()=>openOverlay('help-overlay')); document.querySelector('#toggle-atmosphere').addEventListener('click',toggleAtmosphere);
-document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>document.querySelector(`#${el.dataset.close}`).hidden=true));
+document.querySelector('#toggle-3d').addEventListener('click',()=>{ openOverlay('stage3d-overlay'); if(window.QMScroll3D?.open) window.QMScroll3D.open(); else showToast('3D 运行时正在加载，请稍后再试。'); });
+document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>{ document.querySelector(`#${el.dataset.close}`).hidden=true; if(el.dataset.close==='stage3d-overlay') window.QMScroll3D?.close?.(); }));
 document.querySelectorAll('.hud-pill').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.mode==='map')openOverlay('map-overlay');if(el.dataset.mode==='help')openOverlay('help-overlay');}));
 document.querySelector('#interact-button').addEventListener('click',()=>{const actor=findNearestActor(); if(actor){showToast(`${actor.name}：${actor.line}`); state.selectedActor=actor.id;} else showToast('再向前几步，听清河岸的声音。');});
 document.querySelector('#detail-button').addEventListener('click',openEvidence);

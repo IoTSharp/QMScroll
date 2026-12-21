@@ -35,6 +35,33 @@ node serve.mjs
 - `Q` 细节卡会保留故宫与 Wikimedia Commons 的来源入口
 - `V` 可以切换薄雾、漂浮颗粒和纸墨氛围层，便于在沉浸观察与线稿辨识之间切换
 
+## 第四阶段 · 三维资产试验场
+
+点击右上角的 `3D` 可以打开独立的三维资产试验场。它不会替换现有的卷轴漫游，而是验证后续高精度资产进入项目时需要的运行链路。
+
+当前已经接入：
+
+- Three.js WebGL 渲染器，支持抗锯齿、阴影、ACES 色调映射和物理材质
+- 程序化 humanoid 占位角色，具备骨骼层级、AnimationMixer 和手势动画
+- GLTFLoader 入口，授权后的 `.glb` 角色可以通过 `window.QMScroll3D.loadAuthorisedAsset(url)` 接入
+- `MeshPhysicalMaterial` 材质参数，包含粗糙度、金属度、清漆和透射感
+- 近景骨骼角色、中景 LOD 和远景 InstancedMesh 的 NPC 调度示例
+- 固定 30Hz 的 NPC 调度步长，每帧有限额更新，避免大规模角色拖慢主线程
+- 用户手势触发的 `AudioListener` 和 `PositionalAudio` 空间声场
+- `assets/manifest.json` 资产清单，保存角色、材质、动画、声音的来源、状态和许可证信息
+
+三维试验场中的人物目前是程序化占位角色。高精度宋代人物需要项目自有模型或逐项确认再分发权的 GLB 资产，随后可以沿着 manifest 中的角色入口替换。当前程序已经验证骨骼、PBR、LOD 和空间音频的运行链路。
+
+## 资产来源与许可记录
+
+- Poly Haven：<https://polyhaven.com/license>，环境 HDRI、纹理和模型可选 CC0 资产
+- ambientCG：<https://ambientcg.com/license>，环境材质和模型可选 CC0 资产
+- Adobe Mixamo：<https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html>，适合人形骨骼动作辅助，导入前仍要保留每个动作的来源记录
+- Freesound：<https://freesound.org/help/faq/#licenses>，声音需要逐条核对作者和许可证
+- OpenGameArt：<https://opengameart.org/content/faq#licenses>，不能把站内资源视为统一许可证
+
+仓库不会把未经核验的远程模型或声音直接下载进来。每个最终资产都应在 `assets/manifest.json` 中补充作者、来源 URL、版本和许可证。
+
 ## 史料与图像参考
 
 界面和场景分段参考了故宫博物院藏张择端《清明上河图卷》的公开信息，以及公开图像索引。原作右向左展开，常用的复原分段是郊野、汴河虹桥、城门市肆。人物服饰与活动以北宋城市生活为基线，包含幞头、长袍、短褐、襦裙、轿夫、纤夫、船工、车推小贩和驮队。
