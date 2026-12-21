@@ -12,15 +12,16 @@ const locations = {
 
 const state = {
   width: 0, height: 0, time: 0, location: 'field', worldX: 160, worldY: 0, look: 0, jump: 0, jumpVelocity: 0,
-  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, pointerLocked: false, gpu: false
+  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, pointerLocked: false, gpu: false,
+  atmosphere: true
 };
 
 const actors = [
-  { id: 'vendor', type: 'vendor', name: '青帘小贩', line: '“新沽的米酒，暖胃又解乏——”', icon: '贩', x: 155, y: 0, radius: 95, bob: 0.3, palette: ['#b64e38', '#d8b27e'] },
-  { id: 'camel', type: 'camel', name: '驮队客商', line: '驼铃从薄雾里来，货袋压出深深的褶。', icon: '驼', x: 330, y: 0, radius: 115, bob: 1.7, palette: ['#9a704f', '#c8a574'] },
-  { id: 'boatman', type: 'boatman', name: '船头老艄公', line: '“收篙！收篙！桥洞只容一线——”', icon: '舟', x: 638, y: 0, radius: 110, bob: 2.2, palette: ['#3e5550', '#ba7854'] },
-  { id: 'porter', type: 'porter', name: '推车货郎', line: '“新到的绢帛，让一让——”', icon: '货', x: 1015, y: 0, radius: 90, bob: 0.9, palette: ['#485e54', '#b65e45'] },
-  { id: 'guard', type: 'guard', name: '城门巡卒', line: '他抬手示意车队缓行，眼神却落在桥那头。', icon: '卒', x: 1170, y: 0, radius: 90, bob: 3.1, palette: ['#5b5544', '#b99564'] }
+  { id: 'vendor', type: 'vendor', name: '青帘小贩', line: '“新沽的米酒，暖胃又解乏——”', icon: '贩', x: 155, y: 0, radius: 95, bob: 0.3, palette: ['#b64e38', '#d8b27e'], detail: { subtitle: '郊野初春 · 人物观察', clothing: '圆领短褐 · 绑腿', prop: '青帘 · 酒提 · 竹篮', action: '抬臂招呼 · 眼神追随行人', era: '北宋城市平民', copy: '他把声音送到河风里，短褐袖口卷到手肘，方便提篮和招呼路人。' } },
+  { id: 'camel', type: 'camel', name: '驮队客商', line: '驼铃从薄雾里来，货袋压出深深的褶。', icon: '驼', x: 330, y: 0, radius: 115, bob: 1.7, palette: ['#9a704f', '#c8a574'], detail: { subtitle: '郊野初春 · 驮队观察', clothing: '窄袖袍 · 软巾 · 皮靴', prop: '峰驼 · 货囊 · 驼铃', action: '牵缰缓行 · 货袋随步晃动', era: '北宋往来商旅', copy: '驮队沿土路向城门去，货囊的结法和骆驼的步态共同提示着长途运输。' } },
+  { id: 'boatman', type: 'boatman', name: '船头老艄公', line: '“收篙！收篙！桥洞只容一线——”', icon: '舟', x: 638, y: 0, radius: 110, bob: 2.2, palette: ['#3e5550', '#ba7854'], detail: { subtitle: '汴河虹桥 · 船工观察', clothing: '短褐 · 竹笠 · 赤脚', prop: '长篙 · 木船 · 桥拱', action: '收篙侧身 · 回头看桅杆', era: '北宋汴河船工', copy: '桥洞上方的桅杆几乎擦过拱顶，船工必须收篙、侧身，再用喊声和手势配合桥上人群。' } },
+  { id: 'porter', type: 'porter', name: '推车货郎', line: '“新到的绢帛，让一让——”', icon: '货', x: 1015, y: 0, radius: 90, bob: 0.9, palette: ['#485e54', '#b65e45'], detail: { subtitle: '城门市肆 · 货郎观察', clothing: '交领长衫 · 布带', prop: '独轮车 · 绢帛包 · 木轮', action: '压肩推车 · 侧身避让行人', era: '北宋市井商贩', copy: '车轮顺着旧车辙向城里滚去，货郎压住车把，在嘈杂街口给自己让出一线。' } },
+  { id: 'guard', type: 'guard', name: '城门巡卒', line: '他抬手示意车队缓行，眼神却落在桥那头。', icon: '卒', x: 1170, y: 0, radius: 90, bob: 3.1, palette: ['#5b5544', '#b99564'], detail: { subtitle: '城门市肆 · 巡卒观察', clothing: '皂色公服 · 软帽 · 靴', prop: '木牌 · 短杖 · 城门', action: '抬手示意 · 视线扫过车队', era: '北宋城市秩序', copy: '巡卒站在城门近旁，以手势让车队缓行。服色和站位共同构成城市秩序的可见边界。' } }
 ];
 
 function fitCanvas() {
@@ -136,12 +137,23 @@ function drawPerson(c, x, y, scale, palette, pose = 'idle', phase = 0, selected 
 
 function drawCamel(c, x, y, scale, phase) { c.save(); c.translate(x, y + Math.sin(state.time*1.4+phase)*2); c.scale(scale, scale); c.fillStyle='#9b704d'; c.beginPath(); c.ellipse(0,-19,35,22,0,0,Math.PI*2); c.fill(); c.beginPath(); c.moveTo(22,-25); c.quadraticCurveTo(37,-47,42,-69); c.quadraticCurveTo(53,-76,58,-65); c.lineTo(47,-20); c.closePath(); c.fill(); c.fillRect(-25,-3,-6,28); c.fillRect(16,-3,6,28); c.strokeStyle='#d2aa77'; c.lineWidth=3; c.beginPath(); c.moveTo(-5,-37); c.lineTo(0,-49); c.moveTo(8,-36); c.lineTo(14,-49); c.stroke(); c.restore(); }
 
+function getBehavior(actor, distance = Infinity) {
+  const beat = state.time + actor.bob;
+  if (actor.type === 'vendor') return distance < 72 || Math.sin(beat * 1.8) > .32 ? { key: 'call', label: '正在叫卖', pose: 'talk' } : { key: 'rest', label: '整理酒具', pose: 'idle' };
+  if (actor.type === 'camel') return { key: 'walk', label: '驮队缓行', pose: 'walk' };
+  if (actor.type === 'boatman') return Math.sin(beat * 1.35) > -.25 ? { key: 'warn', label: '收篙提醒', pose: 'talk' } : { key: 'row', label: '调整船位', pose: 'walk' };
+  if (actor.type === 'porter') return { key: 'push', label: '推车穿行', pose: 'walk' };
+  return Math.sin(beat * .72) > .2 ? { key: 'scan', label: '巡视车队', pose: 'talk' } : { key: 'signal', label: '抬手示意', pose: 'talk' };
+}
+
 function drawActor(c, actor, cameraX) {
   const x = actor.x - cameraX + state.width*.5; const roadY = state.height*.76;
   if (x < -180 || x > state.width + 180) return;
+  const behavior = getBehavior(actor, Math.abs(actor.x - state.worldX));
+  actor.runtime = behavior;
   if (actor.type === 'camel') drawCamel(c, x, roadY-10, 1.03, actor.bob);
-  else if (actor.type === 'boatman') { drawBoat(c, x, state.height*.65, .92, actor.bob); drawPerson(c, x+14, state.height*.59, .72, actor.palette, 'talk', actor.bob, state.selectedActor===actor.id); }
-  else drawPerson(c, x, roadY-4, actor.type==='porter'? .84 : .88, actor.palette, actor.type==='porter'?'walk':'talk', actor.bob, state.selectedActor===actor.id);
+  else if (actor.type === 'boatman') { drawBoat(c, x, state.height*.65, .92, actor.bob); drawPerson(c, x+14, state.height*.59, .72, actor.palette, behavior.pose, actor.bob, state.selectedActor===actor.id); }
+  else drawPerson(c, x, roadY-4, actor.type==='porter'? .84 : .88, actor.palette, behavior.pose, actor.bob, state.selectedActor===actor.id);
   if (state.selectedActor === actor.id) { c.fillStyle='rgba(29,35,30,.78)'; c.font='11px Noto Serif SC, serif'; c.textAlign='center'; c.fillText(actor.name, x, (actor.type==='boatman'?state.height*.48:roadY-87)); }
 }
 
@@ -151,30 +163,43 @@ function drawForeground(c, cameraX) {
   c.save(); c.globalAlpha=.15; c.fillStyle='#e0d3ac'; c.fillRect(0,state.height*.82,state.width,state.height*.18); c.restore();
 }
 
+function drawAtmosphere(c) {
+  if (!state.atmosphere) return;
+  const haze = c.createLinearGradient(0, state.height*.12, 0, state.height*.72);
+  haze.addColorStop(0, 'rgba(239,224,188,.02)'); haze.addColorStop(.58, 'rgba(239,224,188,.10)'); haze.addColorStop(1, 'rgba(239,224,188,0)');
+  c.fillStyle = haze; c.fillRect(0, 0, state.width, state.height);
+  c.save(); c.globalAlpha=.32; c.fillStyle='#ead9ad';
+  for (let i=0;i<28;i++) { const x=(i*173 + state.time*(4+i%3)*2)%state.width; const y=(i*67 + state.time*(3+i%5))%state.height; const r=1+(i%3)*.5; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill(); }
+  c.restore();
+}
+
 function drawScene() {
   const c = ctx, w = state.width, h = state.height; c.clearRect(0,0,w,h); const cameraX = state.worldX; drawSky(c); drawHills(c,cameraX); drawRiver(c,cameraX); drawRoad(c,cameraX);
   const off = -cameraX + w*.5; drawBuilding(c, off+830, h*.65, 145, 145); drawBuilding(c, off+1040, h*.68, 105, 114); drawBuilding(c, off+1230, h*.66, 170, 147); drawBridge(c,cameraX);
   drawBoat(c, off+450, h*.67, .84, 0.2); drawBoat(c, off+782, h*.66, 1.08, 1.5); drawBoat(c, off+920, h*.7, .67, 2.8);
   for (const actor of actors) drawActor(c,actor,cameraX);
-  drawForeground(c,cameraX);
+  drawForeground(c,cameraX); drawAtmosphere(c);
   const vignette = c.createRadialGradient(w*.5,h*.52,w*.18,w*.5,h*.52,w*.74); vignette.addColorStop(0,'rgba(0,0,0,0)'); vignette.addColorStop(1,'rgba(10,15,13,.58)'); c.fillStyle=vignette;c.fillRect(0,0,w,h);
   if (state.jump > 0) { c.fillStyle=`rgba(238,228,206,${Math.min(.22,state.jump*.2)})`; c.beginPath(); c.ellipse(w*.5,h*.79,28+state.jump*7,4,0,0,Math.PI*2); c.fill(); }
 }
 
 function findNearestActor() { let nearest=null, distance=Infinity; for (const actor of actors) { const d=Math.abs(actor.x-state.worldX); if(d<actor.radius && d<distance){nearest=actor;distance=d;} } return nearest; }
-function updateInteraction() { const actor=findNearestActor(); if(actor){ state.selectedActor=actor.id; updateInteractionCard(actor); } else { state.selectedActor=null; updateInteractionCard({name: locations[state.location].character[0], line: locations[state.location].character[1], icon: locations[state.location].character[2]}); } }
-function updateInteractionCard(actor) { document.querySelector('#person-name').textContent=actor.name; document.querySelector('#person-line').textContent=actor.line; document.querySelector('#person-avatar').textContent=actor.icon; }
+function updateInteraction() { const actor=findNearestActor(); if(actor){ state.selectedActor=actor.id; updateInteractionCard(actor); } else { state.selectedActor=null; updateInteractionCard({name: locations[state.location].character[0], line: locations[state.location].character[1], icon: locations[state.location].character[2], detail: { action: '远处观察 · 等待靠近' }}); } }
+function updateInteractionCard(actor) { document.querySelector('#person-name').textContent=actor.name; document.querySelector('#person-line').textContent=actor.line; document.querySelector('#person-avatar').textContent=actor.icon; const behavior = actor.runtime || (actor.type ? getBehavior(actor, Math.abs((actor.x ?? state.worldX) - state.worldX)) : null); document.querySelector('#behavior-readout').textContent=behavior?.label || actor.detail?.action || '远处观察'; }
 function showToast(text) { const toast=document.querySelector('#toast'); toast.textContent=text; toast.classList.add('show'); clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>toast.classList.remove('show'),2800); }
 function setLocation(key) { const target=locations[key]; state.location=key; state.worldX=target.x; document.querySelector('#scene-title').textContent=target.title; document.querySelector('#scene-copy').textContent=target.copy; document.querySelector('#position-readout').textContent=target.position; document.querySelectorAll('.route-stop').forEach(el=>el.classList.toggle('active',el.dataset.location===key)); document.querySelector('.route-progress').style.height=`${(Object.keys(locations).indexOf(key)+1)/3*100}%`; updateInteractionCard({name:target.character[0],line:target.character[1],icon:target.character[2]}); showToast(`已抵达 · ${target.title}`); }
 function openOverlay(id) { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); document.querySelector(`#${id}`).hidden=false; }
 function closeOverlays() { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); }
+function openEvidence() { const actor=findNearestActor() || actors.find(item=>item.name===locations[state.location].character[0]) || actors[0]; const detail=actor.detail || {}; document.querySelector('#evidence-avatar').textContent=actor.icon; document.querySelector('#evidence-title').textContent=actor.name; document.querySelector('#evidence-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 细节观察`; document.querySelector('#evidence-copy').textContent=detail.copy || actor.line; document.querySelector('#evidence-clothing').textContent=detail.clothing || '北宋日常服饰'; document.querySelector('#evidence-prop').textContent=detail.prop || '画中器物'; document.querySelector('#evidence-action').textContent=detail.action || actor.line; document.querySelector('#evidence-era').textContent=detail.era || '北宋城市生活'; openOverlay('evidence-overlay'); }
+function toggleAtmosphere() { state.atmosphere=!state.atmosphere; document.querySelector('#toggle-atmosphere').classList.toggle('active',state.atmosphere); showToast(state.atmosphere?'氛围层已开启 · 巳时薄雾':'氛围层已收起 · 便于辨认线稿'); }
 
 document.querySelectorAll('[data-location]').forEach(el=>el.addEventListener('click',()=>{setLocation(el.dataset.location);closeOverlays();}));
-document.querySelector('#toggle-map').addEventListener('click',()=>openOverlay('map-overlay')); document.querySelector('#toggle-help').addEventListener('click',()=>openOverlay('help-overlay'));
+document.querySelector('#toggle-map').addEventListener('click',()=>openOverlay('map-overlay')); document.querySelector('#toggle-help').addEventListener('click',()=>openOverlay('help-overlay')); document.querySelector('#toggle-atmosphere').addEventListener('click',toggleAtmosphere);
 document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>document.querySelector(`#${el.dataset.close}`).hidden=true));
 document.querySelectorAll('.hud-pill').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.mode==='map')openOverlay('map-overlay');if(el.dataset.mode==='help')openOverlay('help-overlay');}));
 document.querySelector('#interact-button').addEventListener('click',()=>{const actor=findNearestActor(); if(actor){showToast(`${actor.name}：${actor.line}`); state.selectedActor=actor.id;} else showToast('再向前几步，听清河岸的声音。');});
-window.addEventListener('keydown',(e)=>{ if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return; const key=e.key.toLowerCase(); state.keys.add(key); if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault(); if(key==='m')openOverlay('map-overlay'); if(key==='?')openOverlay('help-overlay'); if(key==='escape')closeOverlays(); if(key==='e')document.querySelector('#interact-button').click(); if(key===' '&&state.jump<=0)state.jumpVelocity=11; });
+document.querySelector('#detail-button').addEventListener('click',openEvidence);
+window.addEventListener('keydown',(e)=>{ if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return; const key=e.key.toLowerCase(); state.keys.add(key); if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault(); if(key==='m')openOverlay('map-overlay'); if(key==='?')openOverlay('help-overlay'); if(key==='q')openEvidence(); if(key==='v')toggleAtmosphere(); if(key==='escape')closeOverlays(); if(key==='e')document.querySelector('#interact-button').click(); if(key===' '&&state.jump<=0)state.jumpVelocity=11; });
 window.addEventListener('keyup',(e)=>state.keys.delete(e.key.toLowerCase()));
 sceneCanvas.addEventListener('click',()=>{sceneCanvas.focus(); if(sceneCanvas.requestPointerLock && !state.pointerLocked)sceneCanvas.requestPointerLock();});
 document.addEventListener('pointerlockchange',()=>state.pointerLocked=document.pointerLockElement===sceneCanvas);

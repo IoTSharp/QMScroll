@@ -23,6 +23,7 @@
         </div>
         <div class="top-actions">
           <div class="status-chip" id="render-status"><span class="status-dot"></span>正在检测渲染器</div>
+          <button class="icon-button" id="toggle-atmosphere" aria-label="切换氛围模式" title="氛围模式（V）">◐</button>
           <button class="icon-button" id="toggle-map" aria-label="打开卷轴地图" title="卷轴地图（M）">⌘</button>
           <button class="icon-button" id="toggle-help" aria-label="打开操作说明" title="操作说明（?）">?</button>
         </div>
@@ -63,8 +64,9 @@
 
       <section class="interaction-card glass-panel" id="interaction-card" aria-live="polite">
         <div class="interaction-top"><span class="interaction-label">附近的人</span><span class="interaction-range">12 步</span></div>
-        <div class="interaction-person"><div class="person-avatar" id="person-avatar">贩</div><div><strong id="person-name">青帘小贩</strong><p id="person-line">“新沽的米酒，暖胃又解乏——”</p></div></div>
+        <div class="interaction-person"><div class="person-avatar" id="person-avatar">贩</div><div><strong id="person-name">青帘小贩</strong><p id="person-line">“新沽的米酒，暖胃又解乏——”</p><span class="behavior-readout" id="behavior-readout">正在叫卖</span></div></div>
         <button class="talk-button" id="interact-button"><span>E</span> 观察细节</button>
+        <button class="detail-button" id="detail-button"><span>Q</span> 细节考据</button>
       </section>
 
       <section class="bottom-hud">
@@ -115,10 +117,29 @@
             <div><kbd>SHIFT</kbd><p>疾行，靠近桥头人群</p></div>
             <div><kbd>SPACE</kbd><p>轻跃，观察前景层次</p></div>
             <div><kbd>E</kbd><p>听叫卖、看动作、读细节</p></div>
+            <div><kbd>Q</kbd><p>打开人物细节考据卡</p></div>
             <div><kbd>M</kbd><p>展开卷轴地图</p></div>
+            <div><kbd>V</kbd><p>切换巳时薄雾氛围层</p></div>
             <div><kbd>鼠标</kbd><p>点击画面后轻转视线</p></div>
           </div>
           <div class="help-footer">人物眼神、手势和步态会随距离变化。互动台词以北宋城市生活与画面细节为参考。</div>
+        </div>
+      </section>
+
+      <section class="overlay" id="evidence-overlay" hidden>
+        <div class="overlay-card evidence-card">
+          <button class="close-button" data-close="evidence-overlay" aria-label="关闭细节考据">×</button>
+          <div class="overlay-kicker">DETAIL STUDY / 细节考据</div>
+          <div class="evidence-heading"><div class="evidence-avatar" id="evidence-avatar">贩</div><div><h3 id="evidence-title">青帘小贩</h3><span id="evidence-subtitle">郊野初春 · 人物观察</span></div></div>
+          <p id="evidence-copy">他把声音送到河风里，短褐袖口卷到手肘，方便提篮和招呼路人。</p>
+          <div class="evidence-grid">
+            <div><span>衣着</span><strong id="evidence-clothing">圆领短褐 · 绑腿</strong></div>
+            <div><span>器物</span><strong id="evidence-prop">青帘 · 酒提 · 竹篮</strong></div>
+            <div><span>动作</span><strong id="evidence-action">抬臂招呼 · 眼神追随行人</strong></div>
+            <div><span>时代</span><strong id="evidence-era">北宋城市平民</strong></div>
+          </div>
+          <div class="evidence-footer"><span class="seal mini">考</span><span id="evidence-source-note">参考故宫馆藏公开图像与北宋城市生活资料。当前人物为程序化复原，后续可替换为高模与动作捕捉。</span></div>
+          <div class="source-links"><a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a><a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">Commons 图像索引</a></div>
         </div>
       </section>
 
