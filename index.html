@@ -57,6 +57,7 @@
           <div><span>卷中位置</span><strong id="position-readout">01 / 03</strong></div>
           <div><span>当下时辰</span><strong>巳时 · 09:40</strong></div>
           <div><span>风向</span><strong>东南 · 2 级</strong></div>
+          <div><span>视野倍率</span><strong id="zoom-readout">1.00×</strong></div>
         </div>
       </section>
 
@@ -118,8 +119,10 @@
             <div><kbd>SPACE</kbd><p>轻跃，观察前景层次</p></div>
             <div><kbd>E</kbd><p>听叫卖、看动作、读细节</p></div>
             <div><kbd>Q</kbd><p>打开人物细节考据卡</p></div>
+            <div><kbd>O</kbd><p>放大查看当前动作</p></div>
             <div><kbd>M</kbd><p>展开卷轴地图</p></div>
             <div><kbd>V</kbd><p>切换巳时薄雾氛围层</p></div>
+            <div><kbd>R</kbd><p>复位视野倍率</p></div>
             <div><kbd>鼠标</kbd><p>点击画面后轻转视线</p></div>
           </div>
           <div class="help-footer">人物眼神、手势和步态会随距离变化。互动台词以北宋城市生活与画面细节为参考。</div>
@@ -140,6 +143,18 @@
           </div>
           <div class="evidence-footer"><span class="seal mini">考</span><span id="evidence-source-note">参考故宫馆藏公开图像与北宋城市生活资料。当前人物为程序化复原，后续可替换为高模与动作捕捉。</span></div>
           <div class="source-links"><a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a><a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">Commons 图像索引</a></div>
+          <button class="focus-button" id="focus-button"><span>O</span> 放大观察动作</button>
+        </div>
+      </section>
+
+      <section class="overlay" id="focus-overlay" hidden>
+        <div class="overlay-card focus-card">
+          <button class="close-button" data-close="focus-overlay" aria-label="关闭局部观察">×</button>
+          <div class="overlay-kicker">CLOSE STUDY / 局部观察</div>
+          <div class="focus-heading"><div><h3 id="focus-title">青帘小贩</h3><span id="focus-subtitle">郊野初春 · 动作拆解</span></div><span class="focus-state" id="focus-state">正在叫卖</span></div>
+          <canvas id="detail-canvas" aria-label="人物动作局部观察画布"></canvas>
+          <div class="focus-caption" id="focus-caption">抬臂、转身和眼神的方向，组成画面中最容易被忽略的生活节奏。</div>
+          <div class="focus-tags" id="focus-tags"><span>手势 · 招呼</span><span>衣着 · 短褐</span><span>器物 · 酒提</span></div>
         </div>
       </section>
 

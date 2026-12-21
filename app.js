@@ -1,6 +1,8 @@
 const sceneCanvas = document.querySelector('#scene');
 const gpuCanvas = document.querySelector('#gpu-layer');
 const ctx = sceneCanvas.getContext('2d', { alpha: true, desynchronized: true });
+const detailCanvas = document.querySelector('#detail-canvas');
+const detailCtx = detailCanvas.getContext('2d', { alpha: false });
 const renderStatus = document.querySelector('#render-status');
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -12,8 +14,8 @@ const locations = {
 
 const state = {
   width: 0, height: 0, time: 0, location: 'field', worldX: 160, worldY: 0, look: 0, jump: 0, jumpVelocity: 0,
-  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, pointerLocked: false, gpu: false,
-  atmosphere: true
+  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, focusActor: null, interactionActor: null, interactionBehavior: null, pointerLocked: false, gpu: false,
+  atmosphere: true, zoom: 1
 };
 
 const actors = [
@@ -29,7 +31,13 @@ function fitCanvas() {
   for (const canvas of [sceneCanvas, gpuCanvas]) { canvas.width = Math.floor(state.width * dpr); canvas.height = Math.floor(state.height * dpr); canvas.style.width = `${state.width}px`; canvas.style.height = `${state.height}px`; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-window.addEventListener('resize', fitCanvas); fitCanvas();
+function fitDetailCanvas() {
+  const rect = detailCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  detailCanvas.width = Math.floor(rect.width * dpr); detailCanvas.height = Math.floor(rect.height * dpr);
+  detailCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', () => { fitCanvas(); fitDetailCanvas(); }); fitCanvas();
 
 async function setupWebGPU() {
   if (!('gpu' in navigator)) { setRenderStatus('Canvas 2D 兼容模式', false); return; }
@@ -173,24 +181,48 @@ function drawAtmosphere(c) {
   c.restore();
 }
 
+function setZoom(next, announce = false) {
+  state.zoom = clamp(Number(next), .92, 1.28);
+  document.querySelector('#zoom-readout').textContent = `${state.zoom.toFixed(2)}×`;
+  if (announce) showToast(`视野倍率 · ${state.zoom.toFixed(2)}×`);
+}
+
+function drawDetailStudy(actor) {
+  const c = detailCtx, rect = detailCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const w = rect.width, h = rect.height;
+  c.clearRect(0, 0, w, h);
+  const bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#6b8278'); bg.addColorStop(.66, '#b9ad89'); bg.addColorStop(1, '#4d665b'); c.fillStyle = bg; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(238,220,176,.22)'; c.beginPath(); c.arc(w*.74, h*.22, 49, 0, Math.PI*2); c.fill();
+  c.fillStyle = 'rgba(41,59,49,.5)'; c.beginPath(); c.moveTo(0,h*.53); c.quadraticCurveTo(w*.24,h*.32,w*.47,h*.52); c.quadraticCurveTo(w*.76,h*.34,w,h*.51); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill();
+  c.fillStyle = '#ad8d6a'; c.beginPath(); c.moveTo(0,h*.7); c.quadraticCurveTo(w*.5,h*.59,w,h*.69); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill();
+  if (actor.type === 'boatman') { drawBoat(c, w*.5, h*.7, 1.45, actor.bob); drawPerson(c, w*.54, h*.61, 1.58, actor.palette, actor.runtime?.pose || 'talk', actor.bob, true); }
+  else if (actor.type === 'camel') { drawCamel(c, w*.47, h*.7, 1.55, actor.bob); drawPerson(c, w*.67, h*.62, 1.15, actor.palette, 'walk', actor.bob, true); }
+  else drawPerson(c, w*.5, h*.7, 1.72, actor.palette, actor.runtime?.pose || 'talk', actor.bob, true);
+  c.strokeStyle = 'rgba(242,224,187,.72)'; c.lineWidth = 1; c.setLineDash([4,4]); c.beginPath(); c.moveTo(w*.16,h*.25); c.lineTo(w*.33,h*.38); c.moveTo(w*.82,h*.3); c.lineTo(w*.65,h*.45); c.stroke(); c.setLineDash([]);
+  c.fillStyle = 'rgba(24,33,29,.78)'; c.font = '10px IBM Plex Mono, monospace'; c.fillText('动作捕捉位 · 眼神方向', w*.05, h*.2); c.fillText('衣着层 · 器物层', w*.7, h*.25);
+  c.fillStyle = 'rgba(244,226,190,.82)'; c.font = '12px Noto Serif SC, serif'; c.fillText(actor.detail?.action || actor.line, w*.05, h*.91);
+}
+
 function drawScene() {
-  const c = ctx, w = state.width, h = state.height; c.clearRect(0,0,w,h); const cameraX = state.worldX; drawSky(c); drawHills(c,cameraX); drawRiver(c,cameraX); drawRoad(c,cameraX);
+  const c = ctx, w = state.width, h = state.height; c.clearRect(0,0,w,h); const cameraX = state.worldX; c.save(); c.translate(w*.5,h*.5); c.scale(state.zoom,state.zoom); c.translate(-w*.5,-h*.5); drawSky(c); drawHills(c,cameraX); drawRiver(c,cameraX); drawRoad(c,cameraX);
   const off = -cameraX + w*.5; drawBuilding(c, off+830, h*.65, 145, 145); drawBuilding(c, off+1040, h*.68, 105, 114); drawBuilding(c, off+1230, h*.66, 170, 147); drawBridge(c,cameraX);
   drawBoat(c, off+450, h*.67, .84, 0.2); drawBoat(c, off+782, h*.66, 1.08, 1.5); drawBoat(c, off+920, h*.7, .67, 2.8);
   for (const actor of actors) drawActor(c,actor,cameraX);
-  drawForeground(c,cameraX); drawAtmosphere(c);
+  drawForeground(c,cameraX); drawAtmosphere(c); c.restore();
   const vignette = c.createRadialGradient(w*.5,h*.52,w*.18,w*.5,h*.52,w*.74); vignette.addColorStop(0,'rgba(0,0,0,0)'); vignette.addColorStop(1,'rgba(10,15,13,.58)'); c.fillStyle=vignette;c.fillRect(0,0,w,h);
   if (state.jump > 0) { c.fillStyle=`rgba(238,228,206,${Math.min(.22,state.jump*.2)})`; c.beginPath(); c.ellipse(w*.5,h*.79,28+state.jump*7,4,0,0,Math.PI*2); c.fill(); }
 }
 
 function findNearestActor() { let nearest=null, distance=Infinity; for (const actor of actors) { const d=Math.abs(actor.x-state.worldX); if(d<actor.radius && d<distance){nearest=actor;distance=d;} } return nearest; }
-function updateInteraction() { const actor=findNearestActor(); if(actor){ state.selectedActor=actor.id; updateInteractionCard(actor); } else { state.selectedActor=null; updateInteractionCard({name: locations[state.location].character[0], line: locations[state.location].character[1], icon: locations[state.location].character[2], detail: { action: '远处观察 · 等待靠近' }}); } }
+function updateInteraction() { const actor=findNearestActor(); if(actor){ state.selectedActor=actor.id; const behavior = actor.runtime || getBehavior(actor, Math.abs(actor.x - state.worldX)); if(state.interactionActor !== actor.id || state.interactionBehavior !== behavior.label){ state.interactionActor=actor.id; state.interactionBehavior=behavior.label; updateInteractionCard(actor); } } else { state.selectedActor=null; const fallback={name: locations[state.location].character[0], line: locations[state.location].character[1], icon: locations[state.location].character[2], detail: { action: '远处观察 · 等待靠近' }}; if(state.interactionActor !== `scene:${state.location}`){ state.interactionActor=`scene:${state.location}`; state.interactionBehavior='远处观察 · 等待靠近'; updateInteractionCard(fallback); } } }
 function updateInteractionCard(actor) { document.querySelector('#person-name').textContent=actor.name; document.querySelector('#person-line').textContent=actor.line; document.querySelector('#person-avatar').textContent=actor.icon; const behavior = actor.runtime || (actor.type ? getBehavior(actor, Math.abs((actor.x ?? state.worldX) - state.worldX)) : null); document.querySelector('#behavior-readout').textContent=behavior?.label || actor.detail?.action || '远处观察'; }
 function showToast(text) { const toast=document.querySelector('#toast'); toast.textContent=text; toast.classList.add('show'); clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>toast.classList.remove('show'),2800); }
-function setLocation(key) { const target=locations[key]; state.location=key; state.worldX=target.x; document.querySelector('#scene-title').textContent=target.title; document.querySelector('#scene-copy').textContent=target.copy; document.querySelector('#position-readout').textContent=target.position; document.querySelectorAll('.route-stop').forEach(el=>el.classList.toggle('active',el.dataset.location===key)); document.querySelector('.route-progress').style.height=`${(Object.keys(locations).indexOf(key)+1)/3*100}%`; updateInteractionCard({name:target.character[0],line:target.character[1],icon:target.character[2]}); showToast(`已抵达 · ${target.title}`); }
+function setLocation(key) { const target=locations[key]; state.location=key; state.worldX=target.x; state.focusActor=null; state.interactionActor=null; document.querySelector('#scene-title').textContent=target.title; document.querySelector('#scene-copy').textContent=target.copy; document.querySelector('#position-readout').textContent=target.position; document.querySelectorAll('.route-stop').forEach(el=>el.classList.toggle('active',el.dataset.location===key)); document.querySelector('.route-progress').style.height=`${(Object.keys(locations).indexOf(key)+1)/3*100}%`; updateInteractionCard({name:target.character[0],line:target.character[1],icon:target.character[2]}); showToast(`已抵达 · ${target.title}`); }
 function openOverlay(id) { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); document.querySelector(`#${id}`).hidden=false; }
 function closeOverlays() { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); }
-function openEvidence() { const actor=findNearestActor() || actors.find(item=>item.name===locations[state.location].character[0]) || actors[0]; const detail=actor.detail || {}; document.querySelector('#evidence-avatar').textContent=actor.icon; document.querySelector('#evidence-title').textContent=actor.name; document.querySelector('#evidence-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 细节观察`; document.querySelector('#evidence-copy').textContent=detail.copy || actor.line; document.querySelector('#evidence-clothing').textContent=detail.clothing || '北宋日常服饰'; document.querySelector('#evidence-prop').textContent=detail.prop || '画中器物'; document.querySelector('#evidence-action').textContent=detail.action || actor.line; document.querySelector('#evidence-era').textContent=detail.era || '北宋城市生活'; openOverlay('evidence-overlay'); }
+function openEvidence() { const actor=findNearestActor() || actors.find(item=>item.name===locations[state.location].character[0]) || actors[0]; state.focusActor=actor; const detail=actor.detail || {}; document.querySelector('#evidence-avatar').textContent=actor.icon; document.querySelector('#evidence-title').textContent=actor.name; document.querySelector('#evidence-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 细节观察`; document.querySelector('#evidence-copy').textContent=detail.copy || actor.line; document.querySelector('#evidence-clothing').textContent=detail.clothing || '北宋日常服饰'; document.querySelector('#evidence-prop').textContent=detail.prop || '画中器物'; document.querySelector('#evidence-action').textContent=detail.action || actor.line; document.querySelector('#evidence-era').textContent=detail.era || '北宋城市生活'; openOverlay('evidence-overlay'); }
+function openFocus() { const actor=state.focusActor || findNearestActor() || actors[0]; state.focusActor=actor; const detail=actor.detail || {}; document.querySelector('#focus-title').textContent=actor.name; document.querySelector('#focus-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 动作拆解`; document.querySelector('#focus-state').textContent=actor.runtime?.label || detail.action || '局部观察'; document.querySelector('#focus-caption').textContent=detail.copy || actor.line; document.querySelector('#focus-tags').innerHTML=[detail.action || '动作层', detail.clothing || '衣着层', detail.prop || '器物层'].map(tag=>`<span>${tag}</span>`).join(''); openOverlay('focus-overlay'); requestAnimationFrame(()=>{ fitDetailCanvas(); drawDetailStudy(actor); }); }
 function toggleAtmosphere() { state.atmosphere=!state.atmosphere; document.querySelector('#toggle-atmosphere').classList.toggle('active',state.atmosphere); showToast(state.atmosphere?'氛围层已开启 · 巳时薄雾':'氛围层已收起 · 便于辨认线稿'); }
 
 document.querySelectorAll('[data-location]').forEach(el=>el.addEventListener('click',()=>{setLocation(el.dataset.location);closeOverlays();}));
@@ -199,11 +231,14 @@ document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click
 document.querySelectorAll('.hud-pill').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.mode==='map')openOverlay('map-overlay');if(el.dataset.mode==='help')openOverlay('help-overlay');}));
 document.querySelector('#interact-button').addEventListener('click',()=>{const actor=findNearestActor(); if(actor){showToast(`${actor.name}：${actor.line}`); state.selectedActor=actor.id;} else showToast('再向前几步，听清河岸的声音。');});
 document.querySelector('#detail-button').addEventListener('click',openEvidence);
-window.addEventListener('keydown',(e)=>{ if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return; const key=e.key.toLowerCase(); state.keys.add(key); if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault(); if(key==='m')openOverlay('map-overlay'); if(key==='?')openOverlay('help-overlay'); if(key==='q')openEvidence(); if(key==='v')toggleAtmosphere(); if(key==='escape')closeOverlays(); if(key==='e')document.querySelector('#interact-button').click(); if(key===' '&&state.jump<=0)state.jumpVelocity=11; });
+document.querySelector('#focus-button').addEventListener('click',openFocus);
+window.addEventListener('keydown',(e)=>{ if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return; const key=e.key.toLowerCase(); state.keys.add(key); if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault(); if(key==='m')openOverlay('map-overlay'); if(key==='?')openOverlay('help-overlay'); if(key==='q')openEvidence(); if(key==='o')openFocus(); if(key==='v')toggleAtmosphere(); if(key==='r')setZoom(1,true); if(key==='escape')closeOverlays(); if(key==='e')document.querySelector('#interact-button').click(); if(key===' '&&state.jump<=0)state.jumpVelocity=11; });
+sceneCanvas.addEventListener('wheel',(e)=>{ e.preventDefault(); setZoom(state.zoom + (e.deltaY < 0 ? .04 : -.04), true); }, { passive: false });
 window.addEventListener('keyup',(e)=>state.keys.delete(e.key.toLowerCase()));
 sceneCanvas.addEventListener('click',()=>{sceneCanvas.focus(); if(sceneCanvas.requestPointerLock && !state.pointerLocked)sceneCanvas.requestPointerLock();});
 document.addEventListener('pointerlockchange',()=>state.pointerLocked=document.pointerLockElement===sceneCanvas);
 document.addEventListener('mousemove',(e)=>{if(state.pointerLocked)state.look=clamp(state.look+e.movementX*.004,-1,1);});
+window.addEventListener('blur',()=>state.keys.clear()); document.addEventListener('visibilitychange',()=>{if(document.hidden)state.keys.clear();});
 
 function tick(now) { const dt=Math.min((now-state.lastFrame)/1000,.05); state.lastFrame=now; state.time+=dt; let speed=state.keys.has('shift')?145:78; if(state.keys.has('w')||state.keys.has('arrowup'))state.worldX+=speed*dt; if(state.keys.has('s')||state.keys.has('arrowdown'))state.worldX-=speed*dt; if(state.keys.has('a')||state.keys.has('arrowleft'))state.look=clamp(state.look-dt*1.2,-1,1); if(state.keys.has('d')||state.keys.has('arrowright'))state.look=clamp(state.look+dt*1.2,-1,1); state.worldX=clamp(state.worldX,40,1230); if(state.jumpVelocity){state.jump+=state.jumpVelocity*dt;state.jumpVelocity-=27*dt;if(state.jump<=0){state.jump=0;state.jumpVelocity=0;}} updateInteraction(); drawScene(); requestAnimationFrame(tick); }
 
