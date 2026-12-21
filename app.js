@@ -7,21 +7,20 @@ const renderStatus = document.querySelector('#render-status');
 const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
 const locations = {
-  field: { title: '郊野初春', copy: '柳色未深，驮队从城外归来。向河湾走近，能听见远处的橹声。', position: '01 / 03', x: 160, character: ['青帘小贩', '“新沽的米酒，暖胃又解乏——”', '贩'] },
-  bridge: { title: '汴河虹桥', copy: '桥下的桅杆险险擦过拱顶，桥上每个人都在替船工喊一声。', position: '02 / 03', x: 640, character: ['船头老艄公', '“收篙！收篙！桥洞只容一线——”', '舟'] },
-  city: { title: '城门市肆', copy: '酒旗压着风，车辙和叫卖声把城门口织成一片热闹的网。', position: '03 / 03', x: 1110, character: ['推车货郎', '“新到的绢帛，让一让——”', '货'] }
+  field: { title:'郊野初春', copy:'茅檐下，摊主斟出一碗新酒。驼铃渐近，土路尽头是汴京。', position:'第一景', time:'城郊 · 巳时', x:160, center:.31, actor:'vendor' },
+  bridge: { title:'汴河虹桥', copy:'巨木凌空，桥下不见一根桥柱。漕船已放倒桅杆，桥上的人还在探身张望。', position:'第二景', time:'汴河 · 午前', x:640, center:.35, actor:'boatman' },
+  city: { title:'城门市肆', copy:'穿过东角子门，绢帛车挤进了街市。酒楼门前，竹木扎成的欢门高过行人。', position:'第三景', time:'城内 · 午时', x:1015, center:.4, actor:'porter' }
 };
-
 const state = {
   width: 0, height: 0, time: 0, location: 'field', worldX: 160, worldY: 0, look: 0, jump: 0, jumpVelocity: 0,
-  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, focusActor: null, interactionActor: null, interactionBehavior: null, pointerLocked: false, gpu: false,
+  keys: new Set(), lastFrame: performance.now(), toastTimer: 0, selectedActor: null, focusActor: null, interactionActor: null, interactionBehavior: null, photo: true, dirty: true, gpu: false,
   atmosphere: true, zoom: 1
 };
 
 const actors = [
-  { id: 'vendor', type: 'vendor', name: '青帘小贩', line: '“新沽的米酒，暖胃又解乏——”', icon: '贩', x: 155, y: 0, radius: 95, bob: 0.3, palette: ['#b64e38', '#d8b27e'], detail: { subtitle: '郊野初春 · 人物观察', clothing: '圆领短褐 · 绑腿', prop: '青帘 · 酒提 · 竹篮', action: '抬臂招呼 · 眼神追随行人', era: '北宋城市平民', copy: '他把声音送到河风里，短褐袖口卷到手肘，方便提篮和招呼路人。' } },
+  { id: 'vendor', type: 'vendor', name: '青帘小贩', line: '“新沽的米酒，暖胃又解乏——”', icon: '贩', x: 155, y: 0, radius: 95, bob: 0.3, palette: ['#b64e38', '#d8b27e'], detail: { subtitle: '郊野初春 · 人物观察', clothing: '交领短褐 · 绑腿', prop: '青帘 · 陶壶 · 瓷碗', action: '持壶递碗 · 抬臂招呼', era: '北宋城市平民', copy: '一手握壶，一手把酒碗递向路人。袖口翻到肘下，斟酒时就不容易沾湿。' } },
   { id: 'camel', type: 'camel', name: '驮队客商', line: '驼铃从薄雾里来，货袋压出深深的褶。', icon: '驼', x: 330, y: 0, radius: 115, bob: 1.7, palette: ['#9a704f', '#c8a574'], detail: { subtitle: '郊野初春 · 驮队观察', clothing: '窄袖袍 · 软巾 · 皮靴', prop: '峰驼 · 货囊 · 驼铃', action: '牵缰缓行 · 货袋随步晃动', era: '北宋往来商旅', copy: '驮队沿土路向城门去，货囊的结法和骆驼的步态共同提示着长途运输。' } },
-  { id: 'boatman', type: 'boatman', name: '船头老艄公', line: '“收篙！收篙！桥洞只容一线——”', icon: '舟', x: 638, y: 0, radius: 110, bob: 2.2, palette: ['#3e5550', '#ba7854'], detail: { subtitle: '汴河虹桥 · 船工观察', clothing: '短褐 · 竹笠 · 赤脚', prop: '长篙 · 木船 · 桥拱', action: '收篙侧身 · 回头看桅杆', era: '北宋汴河船工', copy: '桥洞上方的桅杆几乎擦过拱顶，船工必须收篙、侧身，再用喊声和手势配合桥上人群。' } },
+  { id: 'boatman', type: 'boatman', name: '船头老艄公', line: '“收篙！收篙！桥洞只容一线——”', icon: '舟', x: 638, y: 0, radius: 110, bob: 2.2, palette: ['#3e5550', '#ba7854'], detail: { subtitle: '汴河虹桥 · 船工观察', clothing: '短褐 · 竹笠 · 赤脚', prop: '长篙 · 木船 · 桥拱', action: '收篙侧身 · 回头看桅杆', era: '北宋汴河船工', copy: '漕船放倒桅杆，才能从木拱下穿过去。船工侧身扶篙，朝桥上的人喊话。' } },
   { id: 'porter', type: 'porter', name: '推车货郎', line: '“新到的绢帛，让一让——”', icon: '货', x: 1015, y: 0, radius: 90, bob: 0.9, palette: ['#485e54', '#b65e45'], detail: { subtitle: '城门市肆 · 货郎观察', clothing: '交领长衫 · 布带', prop: '独轮车 · 绢帛包 · 木轮', action: '压肩推车 · 侧身避让行人', era: '北宋市井商贩', copy: '车轮顺着旧车辙向城里滚去，货郎压住车把，在嘈杂街口给自己让出一线。' } },
   { id: 'guard', type: 'guard', name: '城门巡卒', line: '他抬手示意车队缓行，眼神却落在桥那头。', icon: '卒', x: 1170, y: 0, radius: 90, bob: 3.1, palette: ['#5b5544', '#b99564'], detail: { subtitle: '城门市肆 · 巡卒观察', clothing: '皂色公服 · 软帽 · 靴', prop: '木牌 · 短杖 · 城门', action: '抬手示意 · 视线扫过车队', era: '北宋城市秩序', copy: '巡卒站在城门近旁，以手势让车队缓行。服色和站位共同构成城市秩序的可见边界。' } }
 ];
@@ -37,7 +36,7 @@ function fitDetailCanvas() {
   detailCanvas.width = Math.floor(rect.width * dpr); detailCanvas.height = Math.floor(rect.height * dpr);
   detailCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-window.addEventListener('resize', () => { fitCanvas(); fitDetailCanvas(); }); fitCanvas();
+fitCanvas();
 
 async function setupWebGPU() {
   if (!('gpu' in navigator)) { setRenderStatus('Canvas 2D 兼容模式', false); return; }
@@ -54,7 +53,7 @@ async function setupWebGPU() {
       @fragment fn fs(in:Out) -> @location(0) vec4f { let top=vec3f(.12,.20,.19); let low=vec3f(.44,.49,.39); let haze=smoothstep(.0,1.0,in.uv.y); return vec4f(mix(top,low,haze),1.0); }
     ` });
     const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
-    const frame = () => { const encoder = device.createCommandEncoder(); const pass = encoder.beginRenderPass({ colorAttachments: [{ view: gpu.getCurrentTexture().createView(), clearValue: { r: .12, g: .2, b: .19, a: 1 }, loadOp: 'clear', storeOp: 'store' }] }); pass.setPipeline(pipeline); pass.draw(3); pass.end(); device.queue.submit([encoder.finish()]); if (state.gpu) requestAnimationFrame(frame); };
+    const frame = () => { const encoder = device.createCommandEncoder(); const pass = encoder.beginRenderPass({ colorAttachments: [{ view: gpu.getCurrentTexture().createView(), clearValue: { r: .12, g: .2, b: .19, a: 1 }, loadOp: 'clear', storeOp: 'store' }] }); pass.setPipeline(pipeline); pass.draw(3); pass.end(); device.queue.submit([encoder.finish()]);  };
     state.gpu = true; setRenderStatus('WebGPU 加速已就绪', true); frame();
   } catch (error) { console.info('WebGPU fallback', error); setRenderStatus('Canvas 2D 兼容模式', false); }
 }
@@ -182,12 +181,13 @@ function drawAtmosphere(c) {
 }
 
 function setZoom(next, announce = false) {
-  state.zoom = clamp(Number(next), .92, 1.28);
+  state.zoom = clamp(Number(next), state.photo ? 1 : .92, state.photo ? 2.5 : 1.28);
   document.querySelector('#zoom-readout').textContent = `${state.zoom.toFixed(2)}×`;
+  state.dirty = true;
   if (announce) showToast(`视野倍率 · ${state.zoom.toFixed(2)}×`);
 }
 
-function drawDetailStudy(actor) {
+function drawInkDetail(actor) {
   const c = detailCtx, rect = detailCanvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const w = rect.width, h = rect.height;
@@ -204,8 +204,8 @@ function drawDetailStudy(actor) {
   c.fillStyle = 'rgba(244,226,190,.82)'; c.font = '12px Noto Serif SC, serif'; c.fillText(actor.detail?.action || actor.line, w*.05, h*.91);
 }
 
-function drawScene() {
-  const c = ctx, w = state.width, h = state.height; c.clearRect(0,0,w,h); const cameraX = state.worldX; c.save(); c.translate(w*.5,h*.5); c.scale(state.zoom,state.zoom); c.translate(-w*.5,-h*.5); drawSky(c); drawHills(c,cameraX); drawRiver(c,cameraX); drawRoad(c,cameraX);
+function drawInk() {
+  const c = ctx, w = state.width, h = state.height; c.clearRect(0,0,w,h); const cameraX = state.worldX + state.look * 100; c.save(); c.translate(w*.5,h*.5); c.scale(state.zoom,state.zoom); c.translate(-w*.5,-h*.5); drawSky(c); drawHills(c,cameraX); drawRiver(c,cameraX); drawRoad(c,cameraX);
   const off = -cameraX + w*.5; drawBuilding(c, off+830, h*.65, 145, 145); drawBuilding(c, off+1040, h*.68, 105, 114); drawBuilding(c, off+1230, h*.66, 170, 147); drawBridge(c,cameraX);
   drawBoat(c, off+450, h*.67, .84, 0.2); drawBoat(c, off+782, h*.66, 1.08, 1.5); drawBoat(c, off+920, h*.7, .67, 2.8);
   for (const actor of actors) drawActor(c,actor,cameraX);
@@ -214,33 +214,315 @@ function drawScene() {
   if (state.jump > 0) { c.fillStyle=`rgba(238,228,206,${Math.min(.22,state.jump*.2)})`; c.beginPath(); c.ellipse(w*.5,h*.79,28+state.jump*7,4,0,0,Math.PI*2); c.fill(); }
 }
 
-function findNearestActor() { let nearest=null, distance=Infinity; for (const actor of actors) { const d=Math.abs(actor.x-state.worldX); if(d<actor.radius && d<distance){nearest=actor;distance=d;} } return nearest; }
-function updateInteraction() { const actor=findNearestActor(); if(actor){ state.selectedActor=actor.id; const behavior = actor.runtime || getBehavior(actor, Math.abs(actor.x - state.worldX)); if(state.interactionActor !== actor.id || state.interactionBehavior !== behavior.label){ state.interactionActor=actor.id; state.interactionBehavior=behavior.label; updateInteractionCard(actor); } } else { state.selectedActor=null; const fallback={name: locations[state.location].character[0], line: locations[state.location].character[1], icon: locations[state.location].character[2], detail: { action: '远处观察 · 等待靠近' }}; if(state.interactionActor !== `scene:${state.location}`){ state.interactionActor=`scene:${state.location}`; state.interactionBehavior='远处观察 · 等待靠近'; updateInteractionCard(fallback); } } }
-function updateInteractionCard(actor) { document.querySelector('#person-name').textContent=actor.name; document.querySelector('#person-line').textContent=actor.line; document.querySelector('#person-avatar').textContent=actor.icon; const behavior = actor.runtime || (actor.type ? getBehavior(actor, Math.abs((actor.x ?? state.worldX) - state.worldX)) : null); document.querySelector('#behavior-readout').textContent=behavior?.label || actor.detail?.action || '远处观察'; }
-function showToast(text) { const toast=document.querySelector('#toast'); toast.textContent=text; toast.classList.add('show'); clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>toast.classList.remove('show'),2800); }
-function setLocation(key) { const target=locations[key]; state.location=key; state.worldX=target.x; state.focusActor=null; state.interactionActor=null; document.querySelector('#scene-title').textContent=target.title; document.querySelector('#scene-copy').textContent=target.copy; document.querySelector('#position-readout').textContent=target.position; document.querySelectorAll('.route-stop').forEach(el=>el.classList.toggle('active',el.dataset.location===key)); document.querySelector('.route-progress').style.height=`${(Object.keys(locations).indexOf(key)+1)/3*100}%`; updateInteractionCard({name:target.character[0],line:target.character[1],icon:target.character[2]}); showToast(`已抵达 · ${target.title}`); }
-function openOverlay(id) { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); document.querySelector(`#${id}`).hidden=false; }
-function closeOverlays() { document.querySelectorAll('.overlay').forEach(el=>el.hidden=true); }
-function openEvidence() { const actor=findNearestActor() || actors.find(item=>item.name===locations[state.location].character[0]) || actors[0]; state.focusActor=actor; const detail=actor.detail || {}; document.querySelector('#evidence-avatar').textContent=actor.icon; document.querySelector('#evidence-title').textContent=actor.name; document.querySelector('#evidence-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 细节观察`; document.querySelector('#evidence-copy').textContent=detail.copy || actor.line; document.querySelector('#evidence-clothing').textContent=detail.clothing || '北宋日常服饰'; document.querySelector('#evidence-prop').textContent=detail.prop || '画中器物'; document.querySelector('#evidence-action').textContent=detail.action || actor.line; document.querySelector('#evidence-era').textContent=detail.era || '北宋城市生活'; openOverlay('evidence-overlay'); }
-function openFocus() { const actor=state.focusActor || findNearestActor() || actors[0]; state.focusActor=actor; const detail=actor.detail || {}; document.querySelector('#focus-title').textContent=actor.name; document.querySelector('#focus-subtitle').textContent=detail.subtitle || `${locations[state.location].title} · 动作拆解`; document.querySelector('#focus-state').textContent=actor.runtime?.label || detail.action || '局部观察'; document.querySelector('#focus-caption').textContent=detail.copy || actor.line; document.querySelector('#focus-tags').innerHTML=[detail.action || '动作层', detail.clothing || '衣着层', detail.prop || '器物层'].map(tag=>`<span>${tag}</span>`).join(''); openOverlay('focus-overlay'); requestAnimationFrame(()=>{ fitDetailCanvas(); drawDetailStudy(actor); }); }
-function toggleAtmosphere() { state.atmosphere=!state.atmosphere; document.querySelector('#toggle-atmosphere').classList.toggle('active',state.atmosphere); showToast(state.atmosphere?'氛围层已开启 · 巳时薄雾':'氛围层已收起 · 便于辨认线稿'); }
+const $ = selector => document.querySelector(selector);
+const keys = Object.keys(locations);
+const images = {};
+const subjects = {
+  // Fractional coordinates in the final paintings, independent of crop and DPR.
+  vendor: ['field',.266,.391,.574], camel: ['field',.741,.531,.446],
+  boatman: ['bridge',.28,.45,.534], porter: ['city',.366,.56,.616], guard: ['city',.177,.55,.375]
+};
+const studies = {
+  field: { title:'茅檐与青帘', label:'城郊酒摊', source:'故宫博物院 · 张择端清明上河图卷', url:'https://www.dpm.org.cn/collection/paint/228226.html',
+    detail:'故宫以“茅檐低伏，阡陌纵横”概括卷首。这里让草苫伸出木架，檐下悬起布帘，给过路人留出歇脚的阴凉。青帘与酒摊的位置是情境推演。', crop:[.377,.175,.5], tags:['低檐','草苫','木架'], pins:[['茅檐酒摊',.455,.245],['驮队客商',.695,.5,'camel']] },
+  bridge: { title:'巨木架起的上土桥', label:'汴河木拱', source:'孟元老 · 东京梦华录卷一', url:'https://zh.wikisource.org/wiki/東京夢華錄/卷一',
+    detail:'故宫把画中俗称“虹桥”的木桥定名为上土桥。孟元老写虹桥“其橋無柱，皆以巨木虛架”，又说上下土桥也用这种做法。画里漕船为过桥正放倒桅杆。', crop:[.648,.266,.578], tags:['巨木交搭','桥下无柱','落桅过桥'], pins:[['木拱桥身',.638,.304],['船头老艄公',.327,.52,'boatman']] },
+  city: { title:'酒楼前的彩楼欢门', label:'东角子门内', source:'孟元老 · 东京梦华录卷二', url:'https://zh.wikisource.org/wiki/東京夢華錄/卷二',
+    detail:'《东京梦华录》记酒店“門首皆縛彩樓歡門”。门前用竹木扎架，悬彩帛招徕客人。檐下的直棂、帘幕与架上绳结可分开细看，配色和开间为推定。', crop:[.741,.238,.46], tags:['彩楼欢门','直棂窗','帘幕'], pins:[['彩楼欢门',.731,.287],['城门巡卒',.169,.523,'guard'],['城楼 · 三维',.227,.199,'gate']] }
+};
+const actorById = id => actors.find(actor => actor.id === id);
+const currentActor = () => actorById(state.selectedActor || locations[state.location].actor);
+const loaded = img => img?.naturalWidth > 0;
+const hasPhoto = () => state.photo && loaded(images[state.location]);
+const overlay = () => $('.overlay:not([hidden])');
 
-document.querySelectorAll('[data-location]').forEach(el=>el.addEventListener('click',()=>{setLocation(el.dataset.location);closeOverlays();}));
-document.querySelector('#toggle-map').addEventListener('click',()=>openOverlay('map-overlay')); document.querySelector('#toggle-help').addEventListener('click',()=>openOverlay('help-overlay')); document.querySelector('#toggle-atmosphere').addEventListener('click',toggleAtmosphere);
-document.querySelector('#toggle-3d').addEventListener('click',()=>{ openOverlay('stage3d-overlay'); if(window.QMScroll3D?.open) window.QMScroll3D.open(); else showToast('3D 运行时正在加载，请稍后再试。'); });
-document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',()=>{ document.querySelector(`#${el.dataset.close}`).hidden=true; if(el.dataset.close==='stage3d-overlay') window.QMScroll3D?.close?.(); }));
-document.querySelectorAll('.hud-pill').forEach(el=>el.addEventListener('click',()=>{if(el.dataset.mode==='map')openOverlay('map-overlay');if(el.dataset.mode==='help')openOverlay('help-overlay');}));
-document.querySelector('#interact-button').addEventListener('click',()=>{const actor=findNearestActor(); if(actor){showToast(`${actor.name}：${actor.line}`); state.selectedActor=actor.id;} else showToast('再向前几步，听清河岸的声音。');});
-document.querySelector('#detail-button').addEventListener('click',openEvidence);
-document.querySelector('#focus-button').addEventListener('click',openFocus);
-window.addEventListener('keydown',(e)=>{ if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return; const key=e.key.toLowerCase(); state.keys.add(key); if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault(); if(key==='m')openOverlay('map-overlay'); if(key==='?')openOverlay('help-overlay'); if(key==='q')openEvidence(); if(key==='o')openFocus(); if(key==='v')toggleAtmosphere(); if(key==='r')setZoom(1,true); if(key==='escape')closeOverlays(); if(key==='e')document.querySelector('#interact-button').click(); if(key===' '&&state.jump<=0)state.jumpVelocity=11; });
-sceneCanvas.addEventListener('wheel',(e)=>{ e.preventDefault(); setZoom(state.zoom + (e.deltaY < 0 ? .04 : -.04), true); }, { passive: false });
-window.addEventListener('keyup',(e)=>state.keys.delete(e.key.toLowerCase()));
-sceneCanvas.addEventListener('click',()=>{sceneCanvas.focus(); if(sceneCanvas.requestPointerLock && !state.pointerLocked)sceneCanvas.requestPointerLock();});
-document.addEventListener('pointerlockchange',()=>state.pointerLocked=document.pointerLockElement===sceneCanvas);
-document.addEventListener('mousemove',(e)=>{if(state.pointerLocked)state.look=clamp(state.look+e.movementX*.004,-1,1);});
-window.addEventListener('blur',()=>state.keys.clear()); document.addEventListener('visibilitychange',()=>{if(document.hidden)state.keys.clear();});
+function refreshMarkers() {
+  const buttons = studies[state.location].pins.map(([title,x,y,id])=>{
+    const button = document.createElement('button');
+    button.className = 'marker';
+    button.innerHTML = '<b></b><span></span>';
+    button.lastChild.textContent = title;
+    button.addEventListener('click',()=>{
+      if (id==='gate') openStage('gate');
+      else if (id) openEvidence(actorById(id));
+      else openStudy();
+    });
+    return button;
+  });
+  $('#landmarks').replaceChildren(...buttons);
+}
 
-function tick(now) { const dt=Math.min((now-state.lastFrame)/1000,.05); state.lastFrame=now; state.time+=dt; let speed=state.keys.has('shift')?145:78; if(state.keys.has('w')||state.keys.has('arrowup'))state.worldX+=speed*dt; if(state.keys.has('s')||state.keys.has('arrowdown'))state.worldX-=speed*dt; if(state.keys.has('a')||state.keys.has('arrowleft'))state.look=clamp(state.look-dt*1.2,-1,1); if(state.keys.has('d')||state.keys.has('arrowright'))state.look=clamp(state.look+dt*1.2,-1,1); state.worldX=clamp(state.worldX,40,1230); if(state.jumpVelocity){state.jump+=state.jumpVelocity*dt;state.jumpVelocity-=27*dt;if(state.jump<=0){state.jump=0;state.jumpVelocity=0;}} updateInteraction(); drawScene(); requestAnimationFrame(tick); }
+function drawScene() {
+  const art = images[state.location], w = state.width, h = state.height;
+  const marks = $('#landmarks');
+  marks.hidden = !hasPhoto();
+  $('#building-study').hidden = true;
+  if (!hasPhoto()) { drawInk(); return; }
+  const loc = locations[state.location];
+  // Use cover framing with a different focal point on narrow screens.
+  const scale = Math.max(w / art.width, h / art.height) * state.zoom * 1.046;
+  const width = art.width * scale, height = art.height * scale;
+  const travel = clamp((state.worldX - loc.x) / 225,-1,1);
+  const focus = lerp(.5, loc.center,clamp((1.42 - w/h) * 1.14,0,1));
+  const pan = state.look * (width-w)*.5 + travel * Math.min(width*.18,(width-w)*.5);
+  const x = clamp(w*.5-width*focus-pan,w-width,0);
+  const y = clamp((h-height)*.37 + state.jump*9 + (state.lift || 0)*(height-h), h-height, 0);
+  ctx.drawImage(art,x,y,width,height);
+  if (state.atmosphere) {
+    const mist = ctx.createLinearGradient(0,0,0,h);
+    mist.addColorStop(0,'#ffe9b000');
+    mist.addColorStop(.48,'#ffe6b512');
+    mist.addColorStop(1,'#ffe6b500');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0,0,w,h);
+  }
+  studies[state.location].pins.forEach(([,px,py],i)=>{
+    const button = marks.children[i];
+    const left = x+px*width, top = y+py*height;
+    button.hidden = left<22 || left>w-22 || top<88 || top>h*.66;
+    if (i===0) $('#building-study').hidden = !button.hidden && w>880;
+    button.classList.toggle('flip',left>w-154);
+    button.style.left = left+'px';
+    button.style.top = top+'px';
+  });
+}
 
-setupWebGPU(); setLocation('field'); requestAnimationFrame(tick);
+function updateInteraction() {
+  const nearest = actors.find(actor => Math.abs(actor.x-state.worldX)<actor.radius);
+  state.selectedActor = nearest?.id || locations[state.location].actor;
+  const actor = currentActor();
+  const behavior = getBehavior(actor, Math.abs(actor.x-state.worldX));
+  actor.runtime = behavior;
+  if (state.interactionActor !== actor.id) {
+    state.interactionActor = actor.id;
+    $('#person-name').textContent = actor.name;
+    const [key] = subjects[actor.id];
+    const avatar = $('#person-avatar');
+    avatar.style.backgroundImage = 'url(./assets/'+key+'.png)';
+    const portrait = { vendor:[.283,.27,8], camel:[.849,.45,11], boatman:[.295,.342,8], porter:[.352,.447,9], guard:[.164,.457,12] }[actor.id];
+    const [cx,cy,k] = portrait;
+    const ratio = images[key].naturalWidth / images[key].naturalHeight || 2;
+    avatar.style.backgroundSize = k*100+'% auto';
+    avatar.style.backgroundPosition = ((cx*k-.5)/(k-1)*100)+'% '+((cy*k/ratio-.5)/(k/ratio-1)*100)+'%';
+    avatar.textContent = loaded(images[key]) ? '' : actor.icon;
+  }
+  if (state.interactionBehavior !== behavior.label) {
+    state.interactionBehavior = behavior.label;
+    $('#behavior-readout').textContent = behavior.label;
+  }
+}
+
+function showToast(text) {
+  const toast = $('#toast');
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(()=>toast.classList.remove('show'),2600);
+}
+
+function setLocation(key, reset=true) {
+  const loc = locations[key];
+  state.location = key;
+  if (reset) {
+    state.worldX = loc.x;
+    state.look = state.lift = 0;
+    setZoom(1);
+  }
+  state.focusActor = null;
+  state.dirty = true;
+  $('#scene-title').textContent = loc.title;
+  $('#scene-copy').textContent = loc.copy;
+  $('#position-readout').textContent = loc.position;
+  $('#scene-time').textContent = loc.time;
+  document.querySelectorAll('.route-stop').forEach(button=>{
+    const active = button.dataset.location === key;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-current',active ? 'step' : 'false');
+  });
+  refreshMarkers();
+  updateInteraction();
+}
+
+function closeOverlays() {
+  if (!$('#stage3d-overlay').hidden) window.QMScroll3D?.close();
+  document.querySelectorAll('.overlay').forEach(el=>el.hidden=true);
+  state.keys.clear();
+  state.dirty = true;
+}
+function openOverlay(id) {
+  closeOverlays();
+  const panel = $('#'+id);
+  panel.hidden = false;
+  panel.querySelector('.close-button').focus({preventScroll:true});
+}
+function openEvidence(actor=currentActor()) {
+  state.focusActor = actor;
+  const detail = actor.detail;
+  $('#evidence-avatar').textContent = actor.icon;
+  $('#evidence-title').textContent = actor.name;
+  $('#evidence-subtitle').textContent = detail.subtitle;
+  $('#evidence-copy').textContent = detail.copy;
+  $('#evidence-clothing').textContent = detail.clothing;
+  $('#evidence-prop').textContent = detail.prop;
+  $('#evidence-action').textContent = detail.action;
+  $('#evidence-era').textContent = detail.era;
+  openOverlay('evidence-overlay');
+}
+function renderStudy() {
+  const {key, crop, actor} = state.study;
+  fitDetailCanvas();
+  const rect = detailCanvas.getBoundingClientRect();
+  const img = images[key];
+  if (!loaded(img) || (!state.photo && actor)) {
+    drawInkDetail(actor || currentActor());
+    return;
+  }
+  const [x,y,portion] = crop;
+  const w = Math.min(img.width*portion, img.height*rect.width / rect.height);
+  const h = w * rect.height / rect.width;
+  detailCtx.drawImage(img,clamp(img.width*x-w/2,0,img.width-w),clamp(img.height*y-h/2,0,img.height-h),w,h,0,0,rect.width,rect.height);
+}
+function openStudy(actor=null) {
+  const [key,...crop] = actor ? subjects[actor.id] : [state.location,...studies[state.location].crop];
+  const study = studies[key];
+  state.study = {key, crop, actor};
+  $('#focus-title').textContent = actor?.name || study.title;
+  $('#focus-subtitle').textContent = actor?.detail.subtitle || study.label;
+  $('#focus-state').textContent = actor ? getBehavior(actor).label : '建筑考据';
+  $('#focus-caption').textContent = actor?.detail.copy || study.detail;
+  const tags = actor ? [actor.detail.clothing,actor.detail.prop] : study.tags;
+  const source = document.createElement('a');
+  source.href = actor ? 'https://www.dpm.org.cn/collection/paint/228226.html' : study.url;
+  source.textContent = (actor ? '故宫藏品说明' : study.source)+' ↗';
+  source.target = '_blank';
+  source.rel = 'noreferrer';
+  $('#focus-tags').replaceChildren(...tags.map(tag=>{
+    const row=document.createElement('span');
+    row.textContent=tag;
+    return row;
+  }),source);
+  const view = actor ? ({vendor:'vendor',boatman:'boatman',porter:'porter'})[actor.id]
+    : ({field:'field',bridge:'bridge',city:'shop'})[key];
+  $('#study-3d').hidden = !view;
+  $('#study-3d').textContent = actor ? '三维近观 · '+({vendor:'提壶小贩',boatman:'撑篙艄公',porter:'提篮货郎'})[view]
+    : '三维游览 · '+({field:'郊外茅棚',bridge:'上土桥',shop:'临河酒肆'})[view];
+  $('#study-3d').onclick = ()=>openStage(view);
+  openOverlay('focus-overlay');
+  renderStudy();
+}
+
+for (const key of keys) {
+  const img = new Image();
+  images[key] = img;
+  img.onload = ()=>{
+    state.interactionActor = null;
+    state.dirty = true;
+    if (!$('#focus-overlay').hidden) renderStudy();
+  };
+  img.onerror = ()=>showToast(locations[key].title+'画面未载入，已保留线稿');
+  img.src = './assets/'+key+'.png';
+}
+window.addEventListener('resize',()=>{
+  fitCanvas();
+  state.dirty = true;
+  if (!$('#focus-overlay').hidden) renderStudy();
+});
+document.querySelectorAll('[data-location]').forEach(button=>button.onclick=()=>{
+  closeOverlays();
+  setLocation(button.dataset.location);
+});
+document.querySelectorAll('[data-close]').forEach(button=>button.onclick=closeOverlays);
+$('#toggle-map').onclick = ()=>openOverlay('map-overlay');
+$('#toggle-help').onclick = ()=>openOverlay('help-overlay');
+function openStage(view) {
+  openOverlay('stage3d-overlay');
+  window.QMScroll3D.open(view);
+}
+$('#toggle-3d').onclick = ()=>openStage('quay');
+$('#building-study').onclick = ()=>openStudy();
+$('#toggle-mode').onclick = ()=>{
+  state.photo = !state.photo;
+  $('#toggle-mode span').textContent = state.photo ? '线稿' : '写实';
+  setZoom(1);
+};
+$('#toggle-atmosphere').onclick = ()=>{
+  state.atmosphere = !state.atmosphere;
+  state.dirty = true;
+  $('#toggle-atmosphere').setAttribute('aria-pressed',state.atmosphere);
+  showToast(state.atmosphere ? '巳时薄雾' : '薄雾已散');
+};
+$('#interact-button').onclick = ()=>showToast(currentActor().name+'　'+currentActor().line);
+$('#detail-button').onclick = ()=>openEvidence();
+$('#focus-button').onclick = ()=>openStudy(state.focusActor);
+$('#zoom-readout').onclick = ()=>{ state.look = state.lift = 0; setZoom(1); };
+document.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>setZoom(state.zoom+Number(b.dataset.zoom)*.1));
+sceneCanvas.addEventListener('wheel',event=>{
+  event.preventDefault();
+  setZoom(state.zoom-Math.sign(event.deltaY)*.08);
+},{passive:false});
+sceneCanvas.onpointerdown = event=>{
+  sceneCanvas.setPointerCapture(event.pointerId);
+  state.drag = [event.clientX,event.clientY,state.look,state.lift];
+};
+sceneCanvas.onlostpointercapture = ()=>{state.drag=null;};
+sceneCanvas.onpointermove = event=>{
+  if (!state.drag) return;
+  const [x,y,look,lift] = state.drag;
+  state.look = clamp(look+(x-event.clientX)*2/state.width,-1.5,1.5);
+  state.lift = clamp(lift+(event.clientY-y)/state.height,-1,1);
+  state.dirty = true;
+};
+
+window.addEventListener('keydown',e=>{
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key==='escape') { closeOverlays(); return; }
+  if (overlay()) {
+    if (key==='o' && !$('#evidence-overlay').hidden) openStudy(state.focusActor);
+    return;
+  }
+  if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault();
+  state.keys.add(key);
+  if (e.repeat) return;
+  if (key==='m') $('#toggle-map').click();
+  if (key==='?') $('#toggle-help').click();
+  if (key==='q') openEvidence();
+  if (key==='o') openStudy(currentActor());
+  if (key==='v') $('#toggle-atmosphere').click();
+  if (key==='r') $('#zoom-readout').click();
+  if (key==='e') $('#interact-button').click();
+  if (key===' ' && !state.jumpVelocity) state.jumpVelocity=11;
+});
+window.addEventListener('keyup',e=>state.keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur',()=>state.keys.clear());
+document.addEventListener('visibilitychange',()=>state.keys.clear());
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (overlay()) return;
+  const dt = Math.min((now-state.lastFrame)/1000,.05);
+  state.lastFrame = now;
+  state.time += dt;
+  const held = key=>state.keys.has(key);
+  const speed = held('shift') ? 170 : 88;
+  if (held('w')||held('arrowup')) state.worldX+=speed*dt;
+  if (held('s')||held('arrowdown')) state.worldX-=speed*dt;
+  if (held('a')||held('arrowleft')) state.look=clamp(state.look-dt*1.2,-1.5,1.5);
+  if (held('d')||held('arrowright')) state.look=clamp(state.look+dt*1.2,-1.5,1.5);
+  state.worldX=clamp(state.worldX,40,1230);
+  const key = state.worldX<440 ? 'field' : state.worldX<855 ? 'bridge' : 'city';
+  if (key!==state.location) setLocation(key,false);
+  if (state.jumpVelocity) {
+    state.dirty = true;
+    state.jump+=state.jumpVelocity*dt;
+    state.jumpVelocity-=27*dt;
+    if (state.jump<=0) state.jump=state.jumpVelocity=0;
+  }
+  updateInteraction();
+  if (!hasPhoto() || state.dirty || state.keys.size) drawScene();
+  state.dirty = false;
+}
+
+setupWebGPU();
+setLocation('field');
+requestAnimationFrame(tick);

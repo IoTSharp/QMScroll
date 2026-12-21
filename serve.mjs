@@ -9,10 +9,12 @@ const mime = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
   '.md': 'text/plain; charset=utf-8'
 };
 
-const server = http.createServer((req, res) => {
+export const server = http.createServer((req, res) => {
   let name = decodeURIComponent((req.url || '/').split('?')[0]);
   if (name === '/') name = '/index.html';
   const file = path.resolve(root, `.${name}`);
@@ -35,6 +37,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, '0.0.0.0', () => {
-  console.log(`宋境漫游 http://localhost:${port}`);
+server.listen(port, process.env.HOST || '0.0.0.0', () => {
+  console.log(`宋境漫游 http://localhost:${server.address().port}`);
 });

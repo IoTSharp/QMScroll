@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f1210" />
-    <meta name="description" content="清明上河图 · 宋境漫游原型" />
+    <meta name="description" content="沿北宋汴河，细看清明上河图里的市井人物和木构建筑。" />
     <title>宋境 · 清明上河图漫游</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='3' fill='%23a43620'/%3E%3Ctext x='5' y='30' fill='%23fff5db' font-size='30'%3E宋%3C/text%3E%3C/svg%3E" />
+    <link rel="preload" as="image" href="./assets/field.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -13,98 +15,77 @@
       <canvas id="gpu-layer" aria-hidden="true"></canvas>
       <canvas id="scene" tabindex="0" aria-label="清明上河图可游览场景"></canvas>
 
+      <div class="shade" aria-hidden="true"></div>
       <header class="topbar">
         <div class="brand-lockup">
-          <div class="seal">宋</div>
-          <div>
-            <div class="eyebrow">北宋 · 张择端 · 绢本设色</div>
-            <h1>清明上河图 <span>宋境漫游</span></h1>
-          </div>
+          <div class="seal" aria-hidden="true">宋<br>境</div>
+          <h1>清明上河图</h1><span class="brand-era">北宋 · 汴京</span>
         </div>
         <div class="top-actions">
-          <div class="status-chip" id="render-status"><span class="status-dot"></span>正在检测渲染器</div>
-          <button class="icon-button three-button" id="toggle-3d" aria-label="打开三维资产试验场" title="三维资产试验场">3D</button>
-          <button class="icon-button" id="toggle-atmosphere" aria-label="切换氛围模式" title="氛围模式（V）">◐</button>
-          <button class="icon-button" id="toggle-map" aria-label="打开卷轴地图" title="卷轴地图（M）">⌘</button>
-          <button class="icon-button" id="toggle-help" aria-label="打开操作说明" title="操作说明（?）">?</button>
+          <button class="utility" id="toggle-3d" title="进入汴河三维场景">
+            <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>三维游览
+          </button>
+          <button class="utility" id="toggle-mode" title="切换写实复原与线稿">
+            <svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l6-6 5 5 3-3 4 4"/><circle cx="15.5" cy="9" r="1"/></svg><span>线稿</span>
+          </button>
+          <button class="icon-button" id="toggle-atmosphere" aria-label="切换薄雾" title="薄雾（V）" aria-pressed="true">
+            <svg viewBox="0 0 24 24"><path d="M2 9h11a3 3 0 1 0-3-3M4 13h15a3 3 0 1 0-3-3M2 17h10a2.5 2.5 0 1 1-2.5 2.5"/></svg>
+          </button>
+          <button class="icon-button" id="toggle-help" aria-label="打开操作说明" title="漫游手册（?）">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4 2.3c-.9.5-1.4 1-1.4 2.2m0 3v.2"/></svg>
+          </button>
         </div>
       </header>
-
-      <aside class="left-rail glass-panel">
-        <div class="rail-caption">卷轴导览</div>
-        <div class="route-line"><span class="route-progress"></span></div>
-        <div class="route-stops">
-          <button class="route-stop active" data-location="field" style="--i:0">
-            <span class="stop-dot"></span>
-            <span><strong>郊野初春</strong><small>轻烟 · 牧归</small></span>
-          </button>
-          <button class="route-stop" data-location="bridge" style="--i:1">
-            <span class="stop-dot"></span>
-            <span><strong>汴河虹桥</strong><small>舟楫 · 人潮</small></span>
-          </button>
-          <button class="route-stop" data-location="city" style="--i:2">
-            <span class="stop-dot"></span>
-            <span><strong>城门市肆</strong><small>酒旗 · 百业</small></span>
-          </button>
-        </div>
-        <div class="rail-footnote">右 → 左展开<br />沿河读城</div>
-      </aside>
-
-      <section class="scene-meta glass-panel">
-        <div class="meta-kicker"><span class="live-dot"></span>现场复原 · 可交互</div>
+      <div id="landmarks"></div>
+      <button id="building-study" hidden>建筑考据</button>
+      <section class="scene-meta">
+        <div class="eyebrow"><span id="position-readout">第一景</span><i></i><span id="scene-time">城郊 · 巳时</span></div>
         <h2 id="scene-title">郊野初春</h2>
-        <p id="scene-copy">柳色未深，驮队从城外归来。向河湾走近，能听见远处的橹声。</p>
-        <div class="meta-stats">
-          <div><span>卷中位置</span><strong id="position-readout">01 / 03</strong></div>
-          <div><span>当下时辰</span><strong>巳时 · 09:40</strong></div>
-          <div><span>风向</span><strong>东南 · 2 级</strong></div>
-          <div><span>视野倍率</span><strong id="zoom-readout">1.00×</strong></div>
-        </div>
+        <p id="scene-copy"></p>
       </section>
 
-      <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
-
-      <section class="interaction-card glass-panel" id="interaction-card" aria-live="polite">
-        <div class="interaction-top"><span class="interaction-label">附近的人</span><span class="interaction-range">12 步</span></div>
-        <div class="interaction-person"><div class="person-avatar" id="person-avatar">贩</div><div><strong id="person-name">青帘小贩</strong><p id="person-line">“新沽的米酒，暖胃又解乏——”</p><span class="behavior-readout" id="behavior-readout">正在叫卖</span></div></div>
-        <button class="talk-button" id="interact-button"><span>E</span> 观察细节</button>
-        <button class="detail-button" id="detail-button"><span>Q</span> 细节考据</button>
+      <section class="interaction-card" aria-live="polite">
+        <button class="actor" id="interact-button" title="观察人物（E）">
+          <span id="person-avatar"></span><span><strong id="person-name"></strong><small id="behavior-readout"></small></span>
+        </button>
+        <button id="detail-button">细节考据 <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
       </section>
-
-      <section class="bottom-hud">
-        <div class="hud-left glass-panel">
-          <div class="compass"><span>N</span><span class="compass-needle"></span><span>汴河 · 右岸</span></div>
-          <div class="movement-copy"><strong>漫游中</strong><span>WASD 移动 · Shift 疾行 · Space 跳跃</span></div>
+      <footer class="bottom-hud">
+        <button class="map-trigger" id="toggle-map" title="卷轴地图（M）">
+          <svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zm6-2v15m8-12v15"/></svg>卷轴地图
+        </button>
+        <nav class="route-stops" aria-label="沿卷漫游">
+          <button data-location="field" class="route-stop active">郊野初春</button>
+          <i></i><button data-location="bridge" class="route-stop">汴河虹桥</button>
+          <i></i><button data-location="city" class="route-stop">城门市肆</button>
+        </nav>
+        <div class="zoom">
+          <button aria-label="缩小" data-zoom="-1">−</button>
+          <button id="zoom-readout" title="复位视野（R）">1.00×</button>
+          <button aria-label="放大" data-zoom="1">+</button>
         </div>
-        <div class="hud-center">
-          <button class="hud-pill active" data-mode="observe"><span class="pill-key">E</span>观察</button>
-          <button class="hud-pill" data-mode="map"><span class="pill-key">M</span>卷轴</button>
-          <button class="hud-pill" data-mode="help"><span class="pill-key">?</span>帮助</button>
-        </div>
-        <div class="hud-right glass-panel"><span class="pulse-ring"></span><div><strong>记忆已保存</strong><small>刚刚 · 本地漫游档案</small></div></div>
-      </section>
-
+      </footer>
+      <span id="render-status" hidden></span>
       <div class="toast" id="toast" role="status"></div>
 
       <section class="overlay" id="map-overlay" hidden>
         <div class="overlay-card map-card">
           <button class="close-button" data-close="map-overlay" aria-label="关闭地图">×</button>
           <div class="overlay-kicker">SCROLL MAP / 卷轴地图</div>
-          <h3>一卷五米，三段人间</h3>
-          <p>按原作的展开方向组织路线。节点会把你送到对应的场景，并保留当前的互动记录。</p>
+          <h3>一卷汴京，三处风物</h3>
+          <p>循着画卷，从城外的阡陌走向汴河，再穿过东角子门。</p>
           <div class="map-strip">
-            <button data-location="field"><span class="map-sky"></span><b>郊野</b><small>骆驼 · 酒旗 · 牧童</small></button>
+            <button data-location="field"><span class="map-sky"></span><b>郊野</b><small>驮队 · 酒旗 · 茅檐</small></button>
             <span class="map-connector"></span>
-            <button data-location="bridge"><span class="map-bridge"></span><b>虹桥</b><small>船工 · 纤夫 · 喊桥</small></button>
+            <button data-location="bridge"><span class="map-bridge"></span><b>虹桥</b><small>船工 · 木拱 · 漕运</small></button>
             <span class="map-connector"></span>
-            <button data-location="city"><span class="map-city"></span><b>市肆</b><small>酒楼 · 药铺 · 官差</small></button>
+            <button data-location="city"><span class="map-city"></span><b>市肆</b><small>酒楼 · 货郎 · 门楼</small></button>
           </div>
-          <div class="map-note"><span class="seal mini">考</span><span>参考基线：故宫博物院藏《张择端清明上河图卷》与公开图像索引。当前画面为程序化复原原型，未嵌入原作扫描。</span></div>
+          <div class="map-note"><span class="seal mini">考</span><span>依故宫藏张择端《清明上河图》、孟元老《东京梦华录》与李诫《营造法式》复原。写实画面由 AI 绘制，人物面貌、色彩与建筑尺寸为创作推定。</span></div>
           <div class="source-links" aria-label="资料入口">
             <a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a>
-            <a href="https://www.google.com/search?tbm=isch&amp;q=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE" target="_blank" rel="noreferrer">Google 图片</a>
-            <a href="https://image.baidu.com/search/index?tn=baiduimage&amp;word=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE" target="_blank" rel="noreferrer">百度图片</a>
-            <a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">Commons</a>
+            <a href="https://zh.wikisource.org/wiki/東京夢華錄/卷一" target="_blank" rel="noreferrer">东京梦华录 · 河道</a>
+            <a href="https://zh.wikisource.org/wiki/營造法式/第十三卷" target="_blank" rel="noreferrer">营造法式 · 瓦作</a>
           </div>
         </div>
       </section>
@@ -113,20 +94,20 @@
         <div class="overlay-card help-card">
           <button class="close-button" data-close="help-overlay" aria-label="关闭帮助">×</button>
           <div class="overlay-kicker">FIELD NOTES / 漫游手册</div>
-          <h3>像走进一卷会呼吸的画</h3>
+          <h3>漫游手册</h3>
           <div class="help-grid">
-            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><p>沿着土路和河岸移动</p></div>
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><p>前后行进，左右转看</p></div>
             <div><kbd>SHIFT</kbd><p>疾行，靠近桥头人群</p></div>
             <div><kbd>SPACE</kbd><p>轻跃，观察前景层次</p></div>
-            <div><kbd>E</kbd><p>听叫卖、看动作、读细节</p></div>
+            <div><kbd>E</kbd><p>查看身旁人物的台词</p></div>
             <div><kbd>Q</kbd><p>打开人物细节考据卡</p></div>
             <div><kbd>O</kbd><p>放大查看当前动作</p></div>
             <div><kbd>M</kbd><p>展开卷轴地图</p></div>
             <div><kbd>V</kbd><p>切换巳时薄雾氛围层</p></div>
             <div><kbd>R</kbd><p>复位视野倍率</p></div>
-            <div><kbd>鼠标</kbd><p>点击画面后轻转视线</p></div>
+            <div><kbd>鼠标</kbd><p>拖动转看，滚轮缩放</p></div>
           </div>
-          <div class="help-footer">人物眼神、手势和步态会随距离变化。互动台词以北宋城市生活与画面细节为参考。</div>
+          <div class="help-footer">点画中标记可细看建筑和人物。三维游览可拖动环视、滚轮靠近、双击复位。按 Esc 退出。</div>
         </div>
       </section>
 
@@ -142,9 +123,9 @@
             <div><span>动作</span><strong id="evidence-action">抬臂招呼 · 眼神追随行人</strong></div>
             <div><span>时代</span><strong id="evidence-era">北宋城市平民</strong></div>
           </div>
-          <div class="evidence-footer"><span class="seal mini">考</span><span id="evidence-source-note">参考故宫馆藏公开图像与北宋城市生活资料。当前人物为程序化复原，后续可替换为高模与动作捕捉。</span></div>
-          <div class="source-links"><a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a><a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">Commons 图像索引</a></div>
-          <button class="focus-button" id="focus-button"><span>O</span> 放大观察动作</button>
+          <div class="evidence-footer"><span class="seal mini">考</span><span id="evidence-source-note">衣色、长相和对白据情境创作。</span></div>
+          <div class="source-links"><a href="https://www.dpm.org.cn/collection/paint/228226.html" target="_blank" rel="noreferrer">故宫馆藏</a><a href="https://commons.wikimedia.org/wiki/Category:Along_the_River_During_the_Qingming_Festival" target="_blank" rel="noreferrer">图像索引</a></div>
+          <button class="focus-button" id="focus-button"><span>O</span> 放大观察</button>
         </div>
       </section>
 
@@ -152,30 +133,38 @@
         <div class="overlay-card focus-card">
           <button class="close-button" data-close="focus-overlay" aria-label="关闭局部观察">×</button>
           <div class="overlay-kicker">CLOSE STUDY / 局部观察</div>
-          <div class="focus-heading"><div><h3 id="focus-title">青帘小贩</h3><span id="focus-subtitle">郊野初春 · 动作拆解</span></div><span class="focus-state" id="focus-state">正在叫卖</span></div>
+          <div class="focus-heading"><div><h3 id="focus-title">青帘小贩</h3><span id="focus-subtitle">郊野初春 · 局部观察</span></div><span class="focus-state" id="focus-state">正在叫卖</span></div>
           <canvas id="detail-canvas" aria-label="人物动作局部观察画布"></canvas>
           <div class="focus-caption" id="focus-caption">抬臂、转身和眼神的方向，组成画面中最容易被忽略的生活节奏。</div>
           <div class="focus-tags" id="focus-tags"><span>手势 · 招呼</span><span>衣着 · 短褐</span><span>器物 · 酒提</span></div>
+          <button class="focus-button" id="study-3d" hidden>进入三维游览</button>
         </div>
       </section>
 
       <section class="overlay stage3d-overlay" id="stage3d-overlay" hidden>
         <div class="stage3d-shell">
           <div class="stage3d-topbar">
-            <div><div class="overlay-kicker">PHASE 04 / 3D ASSET LAB</div><h3>宋境 · 三维资产试验场</h3><p>高精度人物、PBR 材质、骨骼动作、空间声场和 NPC 调度的运行骨架。</p></div>
-            <div class="stage3d-actions"><button class="stage3d-action" id="enable-3d-audio">开启空间音频</button><button class="close-button" data-close="stage3d-overlay" aria-label="关闭三维试验场">×</button></div>
+            <div><h3>汴河桥市</h3><p>拖动环视 · 滚轮缩放 · 双击复位</p></div>
+            <button class="stage3d-action" id="enable-3d-audio" disabled>开启水声</button>
+            <button class="close-button" data-close="stage3d-overlay" aria-label="关闭三维游览">×</button>
           </div>
-          <div class="stage3d-viewport"><canvas id="scene3d-canvas" aria-label="三维资产试验场画布"></canvas><div class="stage3d-reticle"></div><div class="stage3d-status" id="stage3d-status">正在准备 3D 运行时…</div><div class="stage3d-legend"><span><i class="legend-dot near"></i>近景骨骼</span><span><i class="legend-dot mid"></i>中景 LOD</span><span><i class="legend-dot far"></i>远景实例</span></div></div>
-          <div class="stage3d-footer"><div><span>资产清单</span><strong id="asset-count">0 个角色 · 0 套材质 · 0 条声音</strong></div><div><span>NPC 调度</span><strong id="npc-count">0 / 0 活跃 · 固定步长 30Hz</strong></div><div><span>渲染管线</span><strong id="pipeline-readout">WebGL PBR · WebGPU 背景</strong></div><div><span>动作状态</span><strong id="animation-readout">待机 · 观察</strong></div></div>
+          <div class="stage3d-viewport">
+            <canvas id="scene3d-canvas" aria-label="汴河桥市三维场景"></canvas>
+            <div id="stage3d-status" role="status">正在铺设河岸与木桥…</div>
+          </div>
+          <nav class="stage3d-footer" aria-label="三维观察位置">
+            <button data-view="field">茅棚</button><button data-view="quay">河岸</button><button data-view="bridge">上土桥</button>
+            <button data-view="gate">城楼</button><button data-view="shop">酒肆</button><button data-view="vendor">小贩</button>
+            <button data-view="boatman">艄公</button><button data-view="porter">货郎</button>
+          </nav>
         </div>
       </section>
-
       <div class="grain" aria-hidden="true"></div>
     </main>
     <script type="importmap">
       {
         "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.181.1/build/three.module.js",
+          "three": "./vendor/three.module.min.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.1/examples/jsm/"
         }
       }

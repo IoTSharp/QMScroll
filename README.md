@@ -1,76 +1,40 @@
 # 宋境 · 清明上河图漫游
 
-这是一个从零搭建的浏览器可游览原型。仓库当前不嵌入故宫原作扫描或第三方图片，场景由 Canvas 2D 程序化绘制，浏览器支持 WebGPU 时会启用一层 WebGPU 氛围底图，并自动回退到 Canvas 2D 兼容模式。
+沿田埂、汴河和城门走入北宋汴京。首页的三幅写实场景可平移、缩放和局部观察，右上角的「三维游览」打开一处独立的实时木构街景。两种视图使用不同的构图，部分人物也处在不同的动作阶段。
 
-## 本地运行
+## 运行
 
-在仓库目录启动静态服务器即可。仓库附带零依赖 Node 启动脚本：
+在仓库根目录用支持 ES 模块的现代 Node.js 运行以下命令。
 
 ```bash
 node serve.mjs
 ```
 
-然后打开 <http://localhost:4173/>。也可以使用任意静态文件服务器托管根目录。直接双击 `index.html` 能看到 Canvas 版本，但 WebGPU 的可用性取决于浏览器对本地文件的安全策略。
+打开 <http://localhost:4173/>。也可用其他静态服务器托管仓库根目录。应通过 HTTP 加载，直接双击 HTML 可能被浏览器的模块与纹理跨域策略拦截。项目内置 Three.js 0.181.1 的核心模块及 [MIT 许可](vendor/three.LICENSE)。本地浏览无需绘图密钥，也无需连接 CDN。手动调用可选的 `window.QMScroll3D.loadAuthorisedAsset(url)` 接口时才会从 CDN 加载 GLTFLoader。
 
-## 操作
+## 看画与游览
 
-- `W A S D` 或方向键移动
-- `Shift` 疾行
-- `Space` 轻跃
-- `E` 观察附近人物并触发叫卖/动作提示
-- `Q` 打开人物细节考据卡，查看衣着、器物、动作和时代线索
-- `O` 从考据卡进入局部观察画布，放大查看人物动作和器物层
-- `V` 切换巳时薄雾和纸墨颗粒氛围层
-- 鼠标滚轮调整视野倍率，`R` 复位为 1.00×
-- `M` 打开卷轴地图，`?` 打开漫游手册
-- 点击画面后可使用鼠标轻转视线
+- 点击画面下方三段名称或按 `M` 打开卷轴地图。按 `W / S` 或上下方向键沿卷行进，`Shift` 疾行，`A / D` 或左右方向键转看，空格轻跃。
+- 拖动画面，滚轮或右下角按钮缩放，`R` 复位，`V` 切换薄雾。右上角可切换旧版动态线稿，场景图载入失败时也会使用线稿。
+- 点菱形标记看建筑或人物。竖屏裁掉建筑标记时仍可按「建筑考据」。`E` 查看台词，`Q` 查看人物考据，`O` 放大观察，`?` 打开手册，`Esc` 关闭。
+- 三维视图需要 WebGL 2。可选茅棚、河岸、上土桥、城楼、酒肆、小贩、艄公、货郎八个视角。拖动转看，滚轮缩放，双击复位。点击「开启水声」试听合成空间音频。
+- 二维写实画是静态场景。三维角色用独立的头部网格、分段衣物与骨骼关键帧，近景三人有待机动作，远景行人共享两种低细节姿态。货郎在画中推车，在三维河岸提篮，身边停着载绢独轮车。当前没有真人扫描、动作捕捉或外部人物 GLB。
 
-## 第二阶段功能
+## 史料和复原取舍
 
-当前版本已经加入一层轻量的考据与行为系统：
+| 可核对的资料 | 在项目中的使用 |
+| --- | --- |
+| [故宫博物院藏张择端《清明上河图卷》](https://www.dpm.org.cn/collection/paint/228226.html) | 按郊野、上土桥、东角子门内外分段。卷首用低矮茅檐，中段画落桅漕船与围观者，城内并置酒楼欢门与敞棚。 |
+| [孟元老《东京梦华录》卷一](https://zh.wikisource.org/wiki/東京夢華錄/卷一) | 原文区分虹桥与上、下土桥。虹桥“其橋無柱，皆以巨木虛架，飾以丹雘”，并记上下土桥也如此。依故宫说明保留俗称“虹桥”，桥体采用单跨交搭巨木、横梁、局部丹饰。 |
+| [《东京梦华录》卷二](https://zh.wikisource.org/wiki/東京夢華錄/卷二)与[卷三](https://zh.wikisource.org/wiki/東京夢華錄/卷三) | 酒肆门首扎彩楼欢门、垂帘，摊前陈酒瓮和碗。驮队的布袋、扁担和货具据市井运输描写类比。 |
+| [李诫《营造法式》卷五](https://zh.wikisource.org/wiki/營造法式/第五卷)、[卷六](https://zh.wikisource.org/wiki/營造法式/第六卷)、[卷十三](https://zh.wikisource.org/wiki/營造法式/第十三卷) | 取举折、直棂窗和板瓦做法作为木构参考。酒肆由檐至脊分段变陡，檐下布椽、檩与柱头承托，窗间用直棂，屋面做仰合瓦垄。 |
 
-- 小贩、驮队、船工、货郎和巡卒拥有不同的行为标签
-- 行为会根据时间和玩家距离变化，包含叫卖、整理酒具、驮队缓行、收篙提醒、推车穿行和巡视车队
-- 人物观察卡会显示衣着、器物、动作、时代和场景段落
-- `Q` 细节卡会保留故宫与 Wikimedia Commons 的来源入口
-- `V` 可以切换薄雾、漂浮颗粒和纸墨氛围层，便于在沉浸观察与线稿辨识之间切换
+模型将三处空间压缩在一张场景里。官修制度提供构法参照，无法确证这家酒肆的尺寸。桥拱弧度、门楼开间、城墙材料分布、布帛颜色、具体货物、人物脸型、装束和对白均有艺术推演。画面未使用故宫原作扫描，不能作为宋代实物测绘记录。
 
-## 第四阶段 · 三维资产试验场
+## 材料与复测
 
-点击右上角的 `3D` 可以打开独立的三维资产试验场。它不会替换现有的卷轴漫游，而是验证后续高精度资产进入项目时需要的运行链路。
+[素材清单](assets/manifest.json) 记录六幅本地 PNG 的实际尺寸、模型路由、[提示词文件](assets/prompts/)与材质象限。通过已配置的绘图服务使用 `gpt-image-2.6-sunburst` 高质量生成。三幅场景供画卷、头像与局部观察复用，另三幅用于三维贴图。
 
-当前已经接入：
-
-- Three.js WebGL 渲染器，支持抗锯齿、阴影、ACES 色调映射和物理材质
-- 程序化 humanoid 占位角色，具备骨骼层级、AnimationMixer 和手势动画
-- GLTFLoader 入口，授权后的 `.glb` 角色可以通过 `window.QMScroll3D.loadAuthorisedAsset(url)` 接入
-- `MeshPhysicalMaterial` 材质参数，包含粗糙度、金属度、清漆和透射感
-- 近景骨骼角色、中景 LOD 和远景 InstancedMesh 的 NPC 调度示例
-- 固定 30Hz 的 NPC 调度步长，每帧有限额更新，避免大规模角色拖慢主线程
-- 用户手势触发的 `AudioListener` 和 `PositionalAudio` 空间声场
-- `assets/manifest.json` 资产清单，保存角色、材质、动画、声音的来源、状态和许可证信息
-
-三维试验场中的人物目前是程序化占位角色。高精度宋代人物需要项目自有模型或逐项确认再分发权的 GLB 资产，随后可以沿着 manifest 中的角色入口替换。当前程序已经验证骨骼、PBR、LOD 和空间音频的运行链路。
-
-## 资产来源与许可记录
-
-- Poly Haven：<https://polyhaven.com/license>，环境 HDRI、纹理和模型可选 CC0 资产
-- ambientCG：<https://ambientcg.com/license>，环境材质和模型可选 CC0 资产
-- Adobe Mixamo：<https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html>，适合人形骨骼动作辅助，导入前仍要保留每个动作的来源记录
-- Freesound：<https://freesound.org/help/faq/#licenses>，声音需要逐条核对作者和许可证
-- OpenGameArt：<https://opengameart.org/content/faq#licenses>，不能把站内资源视为统一许可证
-
-仓库不会把未经核验的远程模型或声音直接下载进来。每个最终资产都应在 `assets/manifest.json` 中补充作者、来源 URL、版本和许可证。
-
-## 史料与图像参考
-
-界面和场景分段参考了故宫博物院藏张择端《清明上河图卷》的公开信息，以及公开图像索引。原作右向左展开，常用的复原分段是郊野、汴河虹桥、城门市肆。人物服饰与活动以北宋城市生活为基线，包含幞头、长袍、短褐、襦裙、轿夫、纤夫、船工、车推小贩和驮队。
-
-- 故宫博物院藏品页：<https://www.dpm.org.cn/collection/paint/228226.html>
-- 故宫数字卷轴入口：<https://www.dpm.org.cn/dyx.html?path=/Uploads/tilegenerator/dest/files/image/8831/2007/1900/img0009.xml>
-- Google 图片检索：<https://www.google.com/search?tbm=isch&q=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE>
-- 百度图片检索：<https://image.baidu.com/search/index?tn=baiduimage&word=%E6%B8%85%E6%98%8E%E4%B8%8A%E6%B2%B3%E5%9B%BE>
-- Wikimedia Commons 搜索 API：<https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=Qingming%20Scroll&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url&format=json>
-- Wikimedia 代表文件：<https://commons.wikimedia.org/wiki/File:Along_the_River_During_the_Qingming_Festival_(detail_of_original).jpg>
-
-网络图片仅作研究参考，后续如果接入高精度人物或建筑资产，应逐项确认版权、来源和可再分发许可。
+- [人物正面图](assets/faces.png) 依次为小贩、艄公、货郎。每格 724 像素。[头部网格](heads.js) 按眉眼、鼻、唇、颏定位给面部起伏贴图，[衣物与骨骼](costume.js) 负责交领、束带、绑腿、手指和随身器物。替换面部图时需同步核对像素定位。
+- [木瓦与麻布](assets/materials.png) 和 [茅草与墙体](assets/masonry.png) 各分四格。由 [三维运行模块](scene3d.js) 依清单裁去接缝，映射到[建筑与道具](architecture.js)。贴图提供基础颜色，粗糙度、光照和河面反射由实时渲染计算。
+- 在仓库根运行 `node verify.mjs` 检查图集实际尺寸、提示词、人物骨骼与几何、建筑实例和三维视角。画面构图、贴合程度与交互仍需在浏览器检查。

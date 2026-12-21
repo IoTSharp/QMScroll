@@ -1,115 +1,199 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "project": "QMScroll",
-  "phase": "04-3d-asset-lab",
-  "notes": "Only assets with explicit provenance and redistribution rights may be placed under assets/. The current 3D lab uses procedural placeholders so the runtime can be validated before licensed GLB and audio files arrive.",
-  "characters": [
+  "phase": "05-bianjing",
+  "notes": "以故宫藏品说明为分段依据。场景、服色、面貌与动作均为创作复原。只使用本项目制作的画面和网格，未引入外部角色或故宫扫描。",
+  "generation": {
+    "provider": "https://sonnet.vip/v1",
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "high",
+    "format": "png",
+    "license": "AI-generated for QMScroll. Redistribution subject to the provider's terms.",
+    "author": "QMScroll",
+    "version": 1
+  },
+  "images": [
     {
-      "id": "song_vendor_primary",
-      "role": "青帘小贩",
-      "format": "glb",
-      "path": null,
-      "status": "procedural-placeholder",
-      "rig": "humanoid",
-      "animationSource": "Mixamo-compatible humanoid retargeting",
-      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
-      "license": "project-owned model required"
+      "id": "field",
+      "title": "郊野初春",
+      "path": "assets/field.png",
+      "prompt": "assets/prompts/field.txt",
+      "width": 1774,
+      "height": 887
     },
     {
-      "id": "song_boatman_primary",
-      "role": "汴河船工",
-      "format": "glb",
-      "path": null,
-      "status": "procedural-placeholder",
-      "rig": "humanoid",
-      "animationSource": "project-owned motion capture or Mixamo-compatible retargeting",
-      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
-      "license": "project-owned model required"
+      "id": "bridge",
+      "title": "汴河上土桥",
+      "path": "assets/bridge.png",
+      "prompt": "assets/prompts/bridge.txt",
+      "width": 1759,
+      "height": 894
     },
     {
-      "id": "song_city_porter",
-      "role": "城门货郎",
-      "format": "glb",
-      "path": null,
-      "status": "procedural-placeholder",
-      "rig": "humanoid",
-      "animationSource": "project-owned motion capture or Mixamo-compatible retargeting",
-      "reference": "https://www.dpm.org.cn/collection/paint/228226.html",
-      "license": "project-owned model required"
+      "id": "city",
+      "title": "城门市肆",
+      "path": "assets/city.png",
+      "prompt": "assets/prompts/city.txt",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "id": "faces",
+      "title": "三位虚构成年男性正面图",
+      "path": "assets/faces.png",
+      "prompt": "assets/prompts/faces.txt",
+      "width": 2172,
+      "height": 724
+    },
+    {
+      "id": "materials",
+      "title": "榆木、灰瓦、土路、麻布",
+      "path": "assets/materials.png",
+      "prompt": "assets/prompts/materials.txt",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "masonry",
+      "title": "草苫、夯土、灰砖、草地",
+      "path": "assets/masonry.png",
+      "prompt": "assets/prompts/masonry.txt",
+      "width": 1254,
+      "height": 1254
     }
   ],
+  "characters": [
+    {
+      "id": "vendor",
+      "role": "提壶小贩",
+      "status": "active",
+      "format": "Three.js BufferGeometry",
+      "path": "costume.js",
+      "head": "heads.js",
+      "atlas": "faces",
+      "column": 0,
+      "animation": "vendor_idle",
+      "rig": "articulated joint hierarchy",
+      "license": "project-authored mesh"
+    },
+    {
+      "id": "boatman",
+      "role": "船头艄公",
+      "status": "active",
+      "format": "Three.js BufferGeometry",
+      "path": "costume.js",
+      "head": "heads.js",
+      "atlas": "faces",
+      "column": 1,
+      "animation": "boatman_idle",
+      "rig": "articulated joint hierarchy",
+      "license": "project-authored mesh"
+    },
+    {
+      "id": "porter",
+      "role": "提篮货郎",
+      "status": "active",
+      "format": "Three.js BufferGeometry",
+      "path": "costume.js",
+      "head": "heads.js",
+      "atlas": "faces",
+      "column": 2,
+      "animation": "porter_idle",
+      "rig": "articulated joint hierarchy",
+      "license": "project-authored mesh"
+    }
+  ],
+  "architecture": {
+    "path": "architecture.js",
+    "units": "metre",
+    "license": "project-authored mesh",
+    "views": [
+      "field",
+      "quay",
+      "bridge",
+      "gate",
+      "shop"
+    ]
+  },
   "materials": [
     {
-      "id": "riverbank_earth_pbr",
-      "status": "planned",
-      "source": "https://ambientcg.com/",
-      "license": "CC0",
-      "channels": ["baseColor", "normal", "roughness", "ao"]
+      "id": "wood",
+      "atlas": "materials",
+      "quadrant": 0
     },
     {
-      "id": "song_timber_pbr",
-      "status": "planned",
-      "source": "https://polyhaven.com/",
-      "license": "CC0",
-      "channels": ["baseColor", "normal", "roughness", "ao"]
+      "id": "tile",
+      "atlas": "materials",
+      "quadrant": 1
     },
     {
-      "id": "silk_cloth_song_palette",
-      "status": "project-authored",
-      "source": "北宋服饰与故宫公开藏品资料",
-      "license": "project-owned"
+      "id": "earth",
+      "atlas": "materials",
+      "quadrant": 2
     },
     {
-      "id": "river_water_physical",
-      "status": "procedural-placeholder",
-      "source": "three.js MeshPhysicalMaterial parameters",
-      "license": "runtime-generated"
+      "id": "cloth",
+      "atlas": "materials",
+      "quadrant": 3
+    },
+    {
+      "id": "thatch",
+      "atlas": "masonry",
+      "quadrant": 0
+    },
+    {
+      "id": "earthwork",
+      "atlas": "masonry",
+      "quadrant": 1
+    },
+    {
+      "id": "brick",
+      "atlas": "masonry",
+      "quadrant": 2
+    },
+    {
+      "id": "grass",
+      "atlas": "masonry",
+      "quadrant": 3
     }
   ],
   "animations": [
     {
-      "id": "vendor_call",
-      "status": "procedural-placeholder",
-      "skeleton": "humanoid",
-      "source": "Mixamo-compatible retargeting or project motion capture",
-      "license": "verify per imported clip"
+      "id": "vendor_idle",
+      "source": "costume.js",
+      "license": "project-authored keyframes"
     },
     {
-      "id": "boatman_raise_pole",
-      "status": "planned",
-      "skeleton": "humanoid",
-      "source": "project motion capture",
-      "license": "project-owned"
+      "id": "boatman_idle",
+      "source": "costume.js",
+      "license": "project-authored keyframes"
     },
     {
-      "id": "porter_push_cart",
-      "status": "planned",
-      "skeleton": "humanoid",
-      "source": "project motion capture",
-      "license": "project-owned"
+      "id": "porter_idle",
+      "source": "costume.js",
+      "license": "project-authored keyframes"
     }
   ],
   "audio": [
     {
       "id": "riverbank_ambience",
-      "status": "procedural-placeholder",
-      "format": "wav",
-      "source": "runtime-generated positional noise placeholder",
+      "source": "scene3d.js",
       "license": "runtime-generated"
-    },
-    {
-      "id": "vendor_call_near",
-      "status": "planned",
-      "format": "wav",
-      "source": "self-recorded or individually reviewed Freesound asset",
-      "license": "verify per recording"
-    },
-    {
-      "id": "bridge_boat_pole",
-      "status": "planned",
-      "format": "wav",
-      "source": "self-recorded or individually reviewed CC0 asset",
-      "license": "verify per recording"
     }
+  ],
+  "runtime": {
+    "name": "Three.js",
+    "version": "0.181.1",
+    "source": "https://cdn.jsdelivr.net/npm/three@0.181.1/build/",
+    "license": "vendor/three.LICENSE"
+  },
+  "references": [
+    "https://www.dpm.org.cn/collection/paint/228226.html",
+    "https://zh.wikisource.org/wiki/東京夢華錄/卷一",
+    "https://zh.wikisource.org/wiki/東京夢華錄/卷二",
+    "https://zh.wikisource.org/wiki/東京夢華錄/卷三",
+    "https://zh.wikisource.org/wiki/營造法式/第五卷",
+    "https://zh.wikisource.org/wiki/營造法式/第六卷",
+    "https://zh.wikisource.org/wiki/營造法式/第十三卷"
   ]
 }

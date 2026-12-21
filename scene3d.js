@@ -1,135 +1,397 @@
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.181.1/build/three.module.js';
-const GLTF_LOADER_URL = 'https://cdn.jsdelivr.net/npm/three@0.181.1/examples/jsm/loaders/GLTFLoader.js';
+import { buildQuay } from './architecture.js';
+import { makeActor } from './costume.js';
+import { makeHead } from './heads.js';
 
 const canvas = document.querySelector('#scene3d-canvas');
-const stageStatus = document.querySelector('#stage3d-status');
-const assetCount = document.querySelector('#asset-count');
-const npcCount = document.querySelector('#npc-count');
-const pipelineReadout = document.querySelector('#pipeline-readout');
-const animationReadout = document.querySelector('#animation-readout');
+const status = document.querySelector('#stage3d-status');
 const audioButton = document.querySelector('#enable-3d-audio');
+const state = { opened: false, frame: 0, yaw: 0, pitch: 0, zoom: 1, view: 'quay' };
 
-const state = { opened: false, initialized: false, failed: false, animating: false, modules: null, renderer: null, scene: null, camera: null, clock: null, mixers: [], scheduler: null, audio: null, manifest: null, resizeObserver: null };
+// Aim point and camera displacement, in metres. Shots share the same scene.
+const views = {
+  field:   [[-20,1.74,10.2], [7.85,.4,1.1], '草苫层层压住屋面，檐下的青布帘招呼着过路人。'],
+  gate:    [[3.25,4.44,17], [.55,-1,-19.85], '穿过木梁承托的门洞，能看见城楼下的另一排铺面。'],
+  quay:    [[.33,1.1,-1.1], [-.19,1.55,7.26], '酒肆临水，沿岸可见泊船的木桩和卸货的栈台。'],
+  bridge:  [[5.35,1.08,-8.5], [-12.8,2.89,5.85], '上土桥以巨木交搭成拱，河中不立桥柱。'],
+  shop:    [[-3.32,2.16,2.53], [8.3,.34,2.85], '从檐下看椽子和直棂窗，屋面由檐向脊渐陡。'],
+  vendor:  [[-1.29,1.34,.37], [.61,.15,1.31], '赭衣小贩一手提壶，另一手向行人招呼。'],
+  boatman: [[2.25,1.06,-8.46], [-.49,.14,1.91], '艄公两手握篙，竹笠下的视线朝向桥孔。'],
+  porter:  [[.52,1.25,-.26], [-.39,.18,1.81], '货郎束紧腰带，提着编篮，衣襟掩向右侧。']
+};
 
-function setStatus(text, tone = 'normal') {
-  stageStatus.textContent = text;
-  stageStatus.style.borderColor = tone === 'ready' ? 'rgba(157,187,133,.55)' : tone === 'error' ? 'rgba(229,117,82,.65)' : 'rgba(235,224,195,.16)';
-  stageStatus.style.color = tone === 'ready' ? '#b6d3a5' : tone === 'error' ? '#efb098' : 'rgba(242,227,199,.7)';
+function pointCamera() {
+  if (!state.camera) return;
+  const { T, camera, view, yaw, pitch, zoom } = state;
+  const [target, offset] = views[view];
+  const aim = new T.Vector3(...target);
+  const sun = state.sun;
+  if (view==='gate' || view==='field') sun.target.position.copy(aim);
+  else sun.target.position.set(0,0,-4);
+  sun.position.set(8,12,view==='gate' ? -9 : 6).add(sun.target.position);
+  state.renderer.shadowMap.needsUpdate = true;
+  const orbit = new T.Spherical().setFromVector3(new T.Vector3(...offset));
+  orbit.theta += view==='field' ? T.MathUtils.clamp(yaw,-.36,.75) : yaw;
+  orbit.phi = T.MathUtils.clamp(orbit.phi + pitch, .47, 1.65);
+  const far = ['gate','field','quay','shop','bridge'].includes(view);
+  // Use the lens for zoom so a portrait viewport or zooming out never
+  // moves the camera behind a tree, through the roof or into the wall.
+  camera.zoom = 1 / (zoom * (camera.aspect < 1 ? (far ? 1.45 : 1.18) : 1));
+  camera.updateProjectionMatrix();
+  camera.position.setFromSpherical(orbit).add(aim);
+  camera.position.y = Math.max(camera.position.y, .28);
+  camera.lookAt(aim);
+  state.reflectionDirty = true;
 }
 
-function fallbackCanvas(message) {
-  const context = canvas.getContext('2d');
-  const width = canvas.clientWidth || 900;
-  const height = canvas.clientHeight || 520;
-  canvas.width = width * Math.min(window.devicePixelRatio || 1, 2);
-  canvas.height = height * Math.min(window.devicePixelRatio || 1, 2);
-  context.setTransform(Math.min(window.devicePixelRatio || 1, 2), 0, 0, Math.min(window.devicePixelRatio || 1, 2), 0, 0);
-  const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, '#192b29'); gradient.addColorStop(1, '#8d765d'); context.fillStyle = gradient; context.fillRect(0, 0, width, height);
-  context.fillStyle = 'rgba(244,223,191,.86)'; context.font = '500 22px Noto Serif SC, serif'; context.fillText('三维资产试验场', 34, 54);
-  context.fillStyle = 'rgba(244,223,191,.55)'; context.font = '12px IBM Plex Mono, monospace'; context.fillText(message, 36, 82); context.fillText('运行链路已保留：GLB / 骨骼 / PBR / 空间音频 / LOD 调度', 36, 107);
-  context.strokeStyle = 'rgba(229,160,131,.45)'; context.lineWidth = 1; context.strokeRect(36, 144, width - 72, height - 190);
+function selectView(key) {
+  state.view = views[key] ? key : 'quay';
+  state.yaw = state.pitch = 0;
+  state.zoom = 1;
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.view === state.view);
+  });
+  if (state.camera) status.textContent = views[state.view][2];
+  pointCamera();
 }
 
-async function loadRuntimeModules() {
-  if (state.modules) return state.modules;
-  try {
-    const [THREE, loaderModule] = await Promise.all([import(THREE_URL), import(GLTF_LOADER_URL)]);
-    state.modules = { THREE, GLTFLoader: loaderModule.GLTFLoader };
-    return state.modules;
-  } catch (error) {
-    state.failed = true;
-    console.warn('Three.js runtime unavailable', error);
-    throw error;
+function resize() {
+  if (!state.renderer || !state.opened) return;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  state.renderer.setSize(width, height, false);
+  state.camera.aspect = width / height;
+  state.camera.updateProjectionMatrix();
+  pointCamera();
+}
+
+function sliceAtlas(T, image, col, row) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 612;
+  const size = image.width / 2;
+  tile.getContext('2d').drawImage(image, col*size+7, row*size+7, size-14, size-14, 0,0,612,612);
+  const texture = new T.CanvasTexture(tile);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = T.MirroredRepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+async function loadSurfaces(T) {
+  const response = await fetch('./assets/manifest.json');
+  if (!response.ok) throw new Error('未能读取素材清单');
+  const manifest = await response.json();
+  const loader = new T.TextureLoader();
+  const atlases = {};
+  await Promise.all(['materials','faces','masonry'].map(async id=>{
+    const {path,width,height} = manifest.images.find(image=>image.id===id);
+    const texture = await loader.loadAsync(path);
+    if (texture.image.width!==width || texture.image.height!==height) throw new Error('图集尺寸变化，请核对贴图坐标 '+path);
+    atlases[id] = texture;
+  }));
+  const {faces} = atlases;
+  faces.colorSpace = T.SRGBColorSpace;
+  const maps = {faces};
+  for (const {id,atlas,quadrant} of manifest.materials) {
+    maps[id] = sliceAtlas(T,atlases[atlas].image,quadrant%2,quadrant>>1);
+  }
+  const {earth,cloth,tile,thatch,earthwork,grass} = maps;
+  thatch.repeat.set(6,1);
+  earthwork.repeat.set(2,2);
+  grass.repeat.set(1,7);
+  atlases.masonry.dispose();
+  earth.repeat.set(25,12);
+  tile.repeat.set(5,1);
+  cloth.repeat.set(2,2);
+  atlases.materials.dispose();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fffcf4';
+  ctx.fillRect(0,0,512,512);
+  ctx.globalAlpha = .29;
+  ctx.drawImage(earth.image,0,0,512,512);
+  const plaster = new T.CanvasTexture(canvas);
+  plaster.colorSpace = T.SRGBColorSpace;
+  return {...maps,plaster};
+}
+
+function landscape(T, scene, surfaces) {
+  const sky = document.createElement('canvas');
+  sky.width = 2;
+  sky.height = 256;
+  const ctx = sky.getContext('2d');
+  const gradient = ctx.createLinearGradient(0,0,0,256);
+  gradient.addColorStop(0,'#a8bdc1');
+  gradient.addColorStop(.58,'#f4dfbe');
+  gradient.addColorStop(1,'#ccb995');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0,0,2,256);
+  scene.background = new T.CanvasTexture(sky);
+  scene.background.colorSpace = T.SRGBColorSpace;
+  scene.fog = new T.FogExp2(0xd8cbb3,.032);
+  scene.add(new T.HemisphereLight(0xe7f2fc,0xc4ad98,1.74));
+  const sun = new T.DirectionalLight(0xffe3b8,2.45);
+  sun.position.set(8,12,2);
+  sun.target.position.set(0,0,-4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:41});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = .013;
+  sun.shadow.bias = -.00018;
+  scene.add(sun,sun.target);
+  const floor = new T.MeshStandardMaterial({ color: 0xe5dbcd, map: surfaces.earth,
+    bumpMap: surfaces.earth, bumpScale: .029, roughness: .96 });
+  for (const z of [17,-34]) {
+    const bank = new T.Mesh(new T.PlaneGeometry(68,38),floor);
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.z = z;
+    bank.receiveShadow = true;
+    scene.add(bank);
+  }
+  const ripples = new T.PlaneGeometry(66,13,280,110);
+  const points = ripples.attributes.position;
+  for (let i=0; i<points.count; i++) {
+    const x = points.getX(i), y = points.getY(i);
+    points.setZ(i, .016*Math.sin(2*x+13*y)+.009*Math.sin(8*x-21*y)+.006*Math.cos(11*x+y));
+  }
+  ripples.computeVertexNormals();
+  const water = new T.Mesh(ripples,new T.MeshPhysicalMaterial({
+    color:0x59756a, roughness:.28, clearcoat:.6, clearcoatRoughness:.22
+  }));
+  water.rotation.x = -Math.PI/2;
+  water.position.set(0,-1,-8.5);
+  water.receiveShadow = true;
+  scene.add(water);
+  buildQuay(T,scene,surfaces);
+  return {water,sun};
+}
+
+// Reflect the view in y = -1. Cache the half-resolution view between camera
+// moves. Surface ripples run in the water shader without another scene pass.
+function riverMirror(T, renderer, scene, camera, water) {
+  const reflected = camera.clone();
+  const target = new T.WebGLRenderTarget(640,360);
+  const projection = new T.Matrix4();
+  const clock = {value:0};
+  water.material.onBeforeCompile = shader => {
+    shader.uniforms.riverView = {value:target.texture};
+    shader.uniforms.riverMatrix = {value:projection};
+    shader.uniforms.riverTime = clock;
+    shader.vertexShader = 'uniform mat4 riverMatrix; varying vec4 projected;\n' +
+      shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        projected = riverMatrix * modelMatrix * vec4(transformed,1.);
+      `);
+    shader.fragmentShader = 'uniform sampler2D riverView; uniform float riverTime; varying vec4 projected;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec2 uvRiver = projected.xy/projected.w*.5+.5;
+        float swell = sin(uvRiver.y*300.+riverTime+sin(uvRiver.x*24.));
+        vec2 ripple = vec2(.002*swell,.006*swell+.003*sin(uvRiver.x*80.+riverTime));
+        vec3 reflection = texture2D(riverView,uvRiver+ripple).rgb;
+        float gleam = pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+        outgoingLight = mix(outgoingLight,reflection, .31+.42*gleam);
+        #include <opaque_fragment>
+      `);
+  };
+  return now=>{
+    clock.value = now*.0015;
+    if (!state.reflectionDirty) return;
+    reflected.copy(camera);
+    reflected.position.y = -2-camera.position.y;
+    const direction = camera.getWorldDirection(new T.Vector3());
+    direction.y *= -1;
+    reflected.up.set(0,-1,0);
+    reflected.lookAt(direction.add(reflected.position));
+    reflected.updateMatrixWorld();
+    projection.multiplyMatrices(reflected.projectionMatrix, reflected.matrixWorldInverse);
+    water.visible = false;
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene,reflected);
+      state.reflectionDirty = false;
+    } finally {
+      renderer.setRenderTarget(null);
+      water.visible = true;
+    }
+  };
+}
+
+// Freeze two lower-detail poses, then share their cloth, hands and face
+// geometry across the crowd. The plank height is shared with architecture.js.
+function makeCrowd(T,scene,surfaces) {
+  const colors = [0x5c7672,0x836754,0x87503b,0xa49373,0x40484a,0xb9aa90,0x425962];
+  const crowd = [[],[]];
+  const dummy = new T.Object3D();
+  for (let i=0; i<23; i++) {
+    const far = i>=14;
+    const z = far ? -15.83 : -16.42+i*1.14;
+    const x = far ? (i-18)*3.18 : Math.abs(z+8.5)<1.85 ? 5.12 : 5.8+Math.sin(i*3.75)*1.1;
+    const y = far ? 0 : 2.5 * (1-((z+8.5)/9.9)**2);
+    const s = .88+(i%5)*.033;
+    const yaw = far ? Math.sin(i*3) : i%3===1 ? -1.56 : i%2 ? .13 : 3.11;
+    dummy.position.set(x,y,z);
+    dummy.rotation.set(0,yaw,0);
+    dummy.scale.set(s*(.94+.08*Math.sin(i)),s,s);
+    dummy.updateMatrix();
+    crowd[i%4===1 ? 1 : 0].push({ matrix:dummy.matrix.clone(), color:new T.Color(colors[i%7]) });
+  }
+  for (const [x,z,angle,pose] of [[-.6,13.3,1,0],[4.7,15.15,-1.99,1],[2.7,18,3,0],
+    [6.1,12.7,-.8,0],[6.72,13.48,-2,0],[1.9,12.83,1,0],[3.45,21.7,.42,0],
+    [-19.84,11.43,1.49,1],[-18.15,10.88,-1.23,0]]) {
+    dummy.position.set(x,0,z);
+    dummy.rotation.set(0,angle,0);
+    dummy.updateMatrix();
+    crowd[pose].push({matrix:dummy.matrix.clone(),color:new T.Color(colors[Math.floor(Math.abs(x)*5)%7])});
+  }
+  for (const [pose,people] of crowd.entries()) {
+    const role = pose ? 'vendor' : 'porter';
+    const actor = makeActor(T,role,makeHead(T,role,surfaces,true),surfaces,true);
+    actor.getObjectByName(role+'_neck').rotation.x = pose ? .31 : .06;
+    actor.getObjectByName(role+'_leftArm').rotation.x = pose ? .55 : -.25;
+    actor.getObjectByName(role+'_rightArm').rotation.x = pose ? -.36 : .21;
+    actor.updateMatrixWorld();
+    actor.traverse(part=>{
+      if (!part.isMesh) return;
+      const mesh = new T.InstancedMesh(part.geometry,part.material,people.length);
+      mesh.castShadow = mesh.receiveShadow = true;
+      people.forEach(({matrix,color},i)=>{
+        mesh.setMatrixAt(i,new T.Matrix4().multiplyMatrices(matrix,part.matrixWorld));
+        if (part.material.map===surfaces.cloth && part.material.vertexColors) mesh.setColorAt(i,color);
+      });
+      scene.add(mesh);
+    });
   }
 }
 
-function makeMaterial(THREE, color, roughness = .62, metalness = .04) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness, metalness, clearcoat: .18, clearcoatRoughness: .32, sheen: .12, sheenColor: new THREE.Color(0x8a6f5d) });
+async function initialize() {
+  const T = await import('three');
+  const surfaces = await loadSurfaces(T);
+  const scene = new T.Scene();
+  const {water,sun} = landscape(T,scene,surfaces);
+  makeCrowd(T,scene,surfaces);
+  const actors = [
+    ['vendor',-1.29,0,.37,.36], ['porter',.52,0,-.26,-.22], ['boatman',2.25,-.18,-8.5,-.34]
+  ].map(([role,x,y,z,yaw])=>{
+    const actor = makeActor(T,role,makeHead(T,role,surfaces),surfaces);
+    actor.position.set(x,y,z);
+    actor.rotation.y = yaw;
+    scene.add(actor);
+    return actor;
+  });
+  const camera = new T.PerspectiveCamera(40,1,.035,85);
+  const renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1;
+  // Static architecture dominates shadow cost. Refresh the shadow atlas at
+  // a lower rate than the camera and close character poses.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  Object.assign(state,{T,scene,actors,camera,renderer,sun,mirror:riverMirror(T,renderer,scene,camera,water)});
+  new ResizeObserver(resize).observe(canvas.parentElement);
 }
 
-function makeBone(name, THREE) { const bone = new THREE.Bone(); bone.name = name; return bone; }
-
-function createHumanoid(THREE, id, palette, actionName = 'observe') {
-  const group = new THREE.Group(); group.name = `npc_${id}`; group.userData.role = id;
-  const root = makeBone(`${id}_root`, THREE); const hip = makeBone(`${id}_hip`, THREE); const spine = makeBone(`${id}_spine`, THREE); const chest = makeBone(`${id}_chest`, THREE); const neck = makeBone(`${id}_neck`, THREE); const head = makeBone(`${id}_head`, THREE);
-  const upperArmL = makeBone(`${id}_upperArmL`, THREE); const forearmL = makeBone(`${id}_forearmL`, THREE); const upperArmR = makeBone(`${id}_upperArmR`, THREE); const forearmR = makeBone(`${id}_forearmR`, THREE); const thighL = makeBone(`${id}_thighL`, THREE); const shinL = makeBone(`${id}_shinL`, THREE); const thighR = makeBone(`${id}_thighR`, THREE); const shinR = makeBone(`${id}_shinR`, THREE);
-  root.add(hip); hip.position.y = .88; hip.add(spine); spine.position.y = .38; spine.add(chest); chest.position.y = .42; chest.add(neck); neck.position.y = .34; neck.add(head); head.position.y = .16;
-  chest.add(upperArmL); upperArmL.position.set(-.32, .27, 0); upperArmL.add(forearmL); forearmL.position.y = -.35; chest.add(upperArmR); upperArmR.position.set(.32, .27, 0); upperArmR.add(forearmR); forearmR.position.y = -.35;
-  hip.add(thighL); thighL.position.set(-.16, -.1, 0); thighL.add(shinL); shinL.position.y = -.42; hip.add(thighR); thighR.position.set(.16, -.1, 0); thighR.add(shinR); shinR.position.y = -.42;
-  const cloth = makeMaterial(THREE, palette.cloth, .72, .02); const trim = makeMaterial(THREE, palette.trim, .54, .02); const skin = makeMaterial(THREE, 0xc68b6c, .68, .01); const hair = makeMaterial(THREE, 0x252b27, .9, .01); const prop = makeMaterial(THREE, palette.prop, .46, .06);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.27, .52, 8, 16), cloth); torso.position.y = -.14; chest.add(torso);
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(.245, .028, 8, 24), trim); belt.rotation.x = Math.PI / 2; belt.position.y = -.37; chest.add(belt);
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(.145, 16, 12), skin); headMesh.position.y = .02; head.add(headMesh);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .045, 16), hair); cap.position.y = .13; head.add(cap);
-  const armGeo = new THREE.CapsuleGeometry(.07, .28, 6, 10); const legGeo = new THREE.CapsuleGeometry(.09, .32, 6, 10);
-  const armL = new THREE.Mesh(armGeo, cloth); armL.position.y = -.18; upperArmL.add(armL); const armR = new THREE.Mesh(armGeo, cloth); armR.position.y = -.18; upperArmR.add(armR);
-  const foreL = new THREE.Mesh(new THREE.CapsuleGeometry(.055, .24, 6, 10), trim); foreL.position.y = -.18; forearmL.add(foreL); const foreR = new THREE.Mesh(new THREE.CapsuleGeometry(.055, .24, 6, 10), trim); foreR.position.y = -.18; forearmR.add(foreR);
-  const legL = new THREE.Mesh(legGeo, cloth); legL.position.y = -.21; thighL.add(legL); const legR = new THREE.Mesh(legGeo, cloth); legR.position.y = -.21; thighR.add(legR);
-  const boot = new THREE.Mesh(new THREE.BoxGeometry(.12, .08, .22), prop); boot.position.set(0, -.42, .035); shinL.add(boot); const bootR = boot.clone(); shinR.add(bootR);
-  for (const node of [torso,belt,headMesh,cap,armL,armR,foreL,foreR,legL,legR,boot,bootR]) { node.castShadow = true; node.receiveShadow = true; }
-  group.add(root);
-  const skeleton = new THREE.Skeleton([root, hip, spine, chest, neck, head, upperArmL, forearmL, upperArmR, forearmR, thighL, shinL, thighR, shinR]); group.userData.skeleton = skeleton; group.userData.bones = { root, hip, spine, chest, neck, head, upperArmL, forearmL, upperArmR, forearmR, thighL, shinL, thighR, shinR };
-  group.userData.mixer = new THREE.AnimationMixer(group);
-  const times = [0, .35, .7, 1.05, 1.4]; const tracks = [new THREE.NumberKeyframeTrack(`${upperArmL.name}.rotation[z]`, times, [.12, .55, .12, -.2, .12]), new THREE.NumberKeyframeTrack(`${upperArmR.name}.rotation[z]`, times, [-.12, -.2, -.12, .5, -.12]), new THREE.NumberKeyframeTrack(`${forearmL.name}.rotation[x]`, times, [.15, -.1, .18, -.1, .15]), new THREE.NumberKeyframeTrack(`${head.name}.rotation[y]`, times, [0, .14, 0, -.13, 0]), new THREE.NumberKeyframeTrack(`${thighL.name}.rotation[x]`, times, [0, .1, 0, -.1, 0]), new THREE.NumberKeyframeTrack(`${thighR.name}.rotation[x]`, times, [0, -.1, 0, .1, 0])];
-  const clip = new THREE.AnimationClip(`${actionName}_gesture`, 1.4, tracks); const action = group.userData.mixer.clipAction(clip); action.play(); group.userData.action = action; group.userData.actionName = actionName; return group;
-}
-
-class NPCScheduler {
-  constructor(THREE, scene) { this.THREE = THREE; this.scene = scene; this.agents = []; this.nearActors = []; this.farMesh = null; this.fixedStep = 1 / 30; this.accumulator = 0; this.cursor = 0; this.maxUpdatesPerStep = 18; this.clockTick = 0; }
-  build() {
-    const { THREE } = this; const farGeometry = new THREE.CapsuleGeometry(.08, .28, 4, 8); const farMaterial = new THREE.MeshStandardMaterial({ color: 0x6c8474, roughness: .96, metalness: 0 }); this.farMesh = new THREE.InstancedMesh(farGeometry, farMaterial, 120); this.farMesh.castShadow = true; this.scene.add(this.farMesh);
-    const dummy = new THREE.Object3D(); for (let i = 0; i < 120; i++) { const angle = (i / 120) * Math.PI * 2; const radius = 2.4 + (i % 9) * .62; const agent = { id: i, zone: i % 3, phase: i * .37, position: new THREE.Vector3(Math.cos(angle) * radius, .3, Math.sin(angle) * radius), speed: .12 + (i % 5) * .025, near: i < 6 }; this.agents.push(agent); dummy.position.copy(agent.position); dummy.scale.setScalar(i < 6 ? .2 : .55); dummy.updateMatrix(); this.farMesh.setMatrixAt(i, dummy.matrix); }
-    this.farMesh.instanceMatrix.needsUpdate = true;
-    const palettes = [{ cloth:0xa9513c, trim:0xd4ad75, prop:0x5e3f2d }, { cloth:0x425f57, trim:0xc8916b, prop:0x3f4b41 }, { cloth:0x5b5544, trim:0xb89b67, prop:0x3b3e38 }];
-    for (let i = 0; i < 6; i++) { const actor = createHumanoid(THREE, `near_${i}`, palettes[i % palettes.length], i % 2 ? 'call' : 'observe'); actor.position.copy(this.agents[i].position); actor.position.y = 0; actor.scale.setScalar(.95 + (i % 3) * .06); this.scene.add(actor); this.nearActors.push(actor); }
+function frame(now) {
+  if (!state.opened) return;
+  const delta = Math.min((now - state.lastTime) / 1000,.09);
+  if (delta >= 1/32) {
+    state.lastTime = now;
+    state.accumulator += delta;
+    const steps = Math.min(3,Math.floor(state.accumulator * 30));
+    state.accumulator -= steps / 30;
+    for (const actor of state.actors) actor.userData.mixer.update(steps / 30);
+    if (now - state.shadowTime > 180) {
+      state.shadowTime = now;
+      state.renderer.shadowMap.needsUpdate = true;
+    }
+    state.mirror(now);
+    state.renderer.render(state.scene,state.camera);
   }
-  update(delta, camera) {
-    this.accumulator += Math.min(delta, .08); while (this.accumulator >= this.fixedStep) { this.accumulator -= this.fixedStep; this.step(camera); }
-    for (const actor of this.nearActors) actor.userData.mixer.update(delta); this.clockTick += delta;
-  }
-  step(camera) {
-    const { THREE } = this; const dummy = new THREE.Object3D(); for (let n = 0; n < this.maxUpdatesPerStep; n++) { const agent = this.agents[this.cursor]; this.cursor = (this.cursor + 1) % this.agents.length; const dist = agent.position.distanceTo(camera.position); const isNear = dist < 4.5; agent.position.x += Math.cos(this.clockTick * agent.speed + agent.phase) * .004; agent.position.z += Math.sin(this.clockTick * agent.speed * 1.3 + agent.phase) * .004; dummy.position.copy(agent.position); dummy.scale.setScalar(isNear ? .2 : dist < 9 ? .55 : .85); dummy.rotation.y = Math.sin(this.clockTick + agent.phase) * .2; dummy.updateMatrix(); this.farMesh.setMatrixAt(agent.id, dummy.matrix); }
-    this.farMesh.instanceMatrix.needsUpdate = true; const nearCount = this.nearActors.length; npcCount.textContent = `${nearCount} / ${this.agents.length} 活跃 · 固定步长 30Hz`;
-  }
+  state.frame = requestAnimationFrame(frame);
 }
 
-function setupScene(THREE, manifest) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x172521); scene.fog = new THREE.FogExp2(0x263b34, .045); const camera = new THREE.PerspectiveCamera(45, 1, .1, 80); camera.position.set(4.8, 3.0, 6.4); camera.lookAt(0, 1.1, 0);
-  scene.add(new THREE.HemisphereLight(0xd9d6bd, 0x24362f, 2.2)); const sun = new THREE.DirectionalLight(0xffd9a6, 3.4); sun.position.set(-4, 8, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
-  const groundMaterial = new THREE.MeshPhysicalMaterial({ color: 0x8f795f, roughness: .91, metalness: .02, clearcoat: .08 }); const ground = new THREE.Mesh(new THREE.PlaneGeometry(32, 32, 48, 48), groundMaterial); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const riverMaterial = new THREE.MeshPhysicalMaterial({ color: 0x426b69, roughness: .24, metalness: .08, transmission: .08, clearcoat: .42, clearcoatRoughness: .22 }); const river = new THREE.Mesh(new THREE.PlaneGeometry(16, 4, 32, 16), riverMaterial); river.rotation.x = -Math.PI / 2; river.position.set(0, .01, -3.2); scene.add(river);
-  const bridgeMaterial = new THREE.MeshStandardMaterial({ color: 0xb0805e, roughness: .72, metalness: .01 }); const bridge = new THREE.Mesh(new THREE.TorusGeometry(2.5, .22, 12, 64, Math.PI), bridgeMaterial); bridge.rotation.z = Math.PI; bridge.rotation.x = Math.PI / 2; bridge.position.set(0, 1.08, -1.4); bridge.castShadow = true; scene.add(bridge);
-  const scheduler = new NPCScheduler(THREE, scene); scheduler.build();
-  const audioAnchor = new THREE.Object3D(); audioAnchor.position.set(0, 1.2, -1.4); scene.add(audioAnchor);
-  return { renderer, scene, camera, scheduler, audioAnchor, manifest, mixers: scheduler.nearActors.map(actor => actor.userData.mixer) };
-}
-
-async function readManifest() { try { const response = await fetch('./assets/manifest.json', { cache: 'no-store' }); if (!response.ok) throw new Error(`manifest ${response.status}`); return await response.json(); } catch (error) { console.warn('Asset manifest unavailable', error); return { characters: [], materials: [], animations: [], audio: [] }; } }
-
-function updateAssetReadout(manifest) { const count = key => Array.isArray(manifest[key]) ? manifest[key].length : 0; assetCount.textContent = `${count('characters')} 个角色 · ${count('materials')} 套材质 · ${count('audio')} 条声音`; }
-
-async function enableAudio() {
-  if (state.audio) { await state.audio.context.resume(); return; }
-  if (!state.scene || !state.camera || !state.modules) return;
-  const { THREE } = state.modules; const listener = new THREE.AudioListener(); state.camera.add(listener); const context = listener.context; await context.resume(); const sampleRate = context.sampleRate; const buffer = context.createBuffer(1, sampleRate * 2, sampleRate); const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) { const t = i / sampleRate; data[i] = (Math.random() * 2 - 1) * .018 * (1 - t / 2) + Math.sin(t * 2 * Math.PI * 220) * .004; }
-  const positional = new THREE.PositionalAudio(listener); positional.setBuffer(buffer); positional.setRefDistance(3.2); positional.setRolloffFactor(1.6); positional.setDistanceModel('inverse'); positional.setLoop(true); positional.setVolume(.34); positional.play(); state.audio = { listener, context, positional }; state.audioAnchor.add(positional); audioButton.textContent = '空间音频已开启'; audioButton.style.borderColor = 'rgba(157,187,133,.75)'; setStatus('WebGL PBR · 空间声场已开启', 'ready');
-}
-
-function resize() { if (!state.renderer || !state.camera) return; const width = canvas.clientWidth || 800; const height = canvas.clientHeight || 500; state.renderer.setSize(width, height, false); state.camera.aspect = width / height; state.camera.updateProjectionMatrix(); }
-
-function frame() { if (!state.opened || !state.renderer) { state.animating = false; return; } const delta = state.clock.getDelta(); state.scheduler.update(delta, state.camera); for (const mixer of state.mixers) mixer.update(delta); state.renderer.render(state.scene, state.camera); requestAnimationFrame(frame); }
-
-async function open() {
+async function open(view='quay') {
   state.opened = true;
-  if (state.initialized) { resize(); if (!state.animating) { state.animating = true; state.clock.start(); requestAnimationFrame(frame); } return; }
-  setStatus('正在加载 Three.js、GLTFLoader 和资产清单…');
+  selectView(view);
   try {
-    state.modules = await loadRuntimeModules(); const manifest = await readManifest(); state.manifest = manifest; const runtime = setupScene(state.modules.THREE, manifest); Object.assign(state, runtime); state.clock = new state.modules.THREE.Clock(); state.initialized = true; updateAssetReadout(manifest); pipelineReadout.textContent = 'WebGL PBR · GLTFLoader · LOD'; animationReadout.textContent = '近景骨骼 · 呼吸与手势'; setStatus('3D 运行时已就绪 · 6 个近景骨骼角色', 'ready'); resize(); state.resizeObserver = new ResizeObserver(resize); state.resizeObserver.observe(canvas.parentElement); state.animating = true; requestAnimationFrame(frame);
-  } catch (error) { setStatus('3D 依赖未加载 · 保留资产接口', 'error'); fallbackCanvas('Three.js CDN 或 GLTFLoader 未能加载。请联网后重试，或把依赖放入本地 vendor/。'); }
+    state.pending ??= initialize();
+    await state.pending;
+    if (!state.opened || state.frame) return;
+    resize();
+    status.textContent = views[state.view][2];
+    audioButton.disabled = false;
+    state.accumulator = state.shadowTime = state.lastTime = 0;
+    state.frame = requestAnimationFrame(frame);
+  } catch (error) {
+    state.pending = null;
+    console.warn('3D scene unavailable',error);
+    status.textContent = '无法载入三维场景，请检查 WebGL 2 和本地素材。仍可关闭此页继续看画。';
+  }
 }
 
-function close() { state.opened = false; if (state.audio?.context?.state === 'running') state.audio.context.suspend(); }
+async function toggleAudio() {
+  if (!state.audio) {
+    const { T, camera, scene } = state;
+    const listener = new T.AudioListener();
+    camera.add(listener);
+    const sound = new T.PositionalAudio(listener);
+    const ctx = listener.context;
+    const buffer = ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
+    const channel = buffer.getChannelData(0);
+    let wave = 0;
+    for (let i=0;i<channel.length;i++) {
+      wave = wave*.968 + (Math.random()-.5)*.037;
+      channel[i] = wave*(.65+.23*Math.sin(i/channel.length*Math.PI*6));
+    }
+    sound.setBuffer(buffer);
+    sound.position.set(0,.6,-4);
+    sound.setRefDistance(5);
+    sound.setLoop(true);
+    scene.add(sound);
+    state.audio = sound;
+  }
+  const sound = state.audio;
+  if (sound.isPlaying) sound.pause();
+  else {
+    await sound.context.resume();
+    if (state.opened && !sound.isPlaying) sound.play();
+  }
+  audioButton.textContent = sound.isPlaying ? '关闭水声' : '开启水声';
+}
 
-window.QMScroll3D = { open, close, enableAudio, loadAuthorisedAsset: async url => { if (!state.modules) await loadRuntimeModules(); const loader = new state.modules.GLTFLoader(); return loader.loadAsync(url); } };
-audioButton.addEventListener('click', () => { enableAudio().catch(error => { console.warn('Spatial audio unavailable', error); setStatus('空间音频不可用 · 需要用户手势或浏览器权限', 'error'); }); });
+function close() {
+  state.opened = false;
+  cancelAnimationFrame(state.frame);
+  state.frame = 0;
+  if (state.audio?.isPlaying) state.audio.pause();
+  audioButton.textContent = '开启水声';
+}
+
+canvas.addEventListener('pointerdown',event=>{
+  canvas.setPointerCapture(event.pointerId);
+  state.drag = [event.clientX,event.clientY,state.yaw,state.pitch];
+});
+canvas.addEventListener('lostpointercapture',()=>{ state.drag=null; });
+canvas.addEventListener('pointermove',event=>{
+  if (!state.drag) return;
+  const [x,y,yaw,pitch] = state.drag;
+  state.yaw = Math.max(-1.22,Math.min(1.22,yaw+(x-event.clientX)*.006));
+  state.pitch = pitch+(y-event.clientY)*.005;
+  pointCamera();
+});
+canvas.addEventListener('wheel',event=>{
+  event.preventDefault();
+  state.zoom = Math.min(1.38,Math.max(.44,state.zoom*Math.exp(event.deltaY*.001)));
+  pointCamera();
+},{passive:false});
+canvas.addEventListener('dblclick',()=>selectView(state.view));
+document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>selectView(button.dataset.view)));
+audioButton.addEventListener('click',()=>toggleAudio().catch(()=>{status.textContent='浏览器未能开启空间音频。';}));
+window.QMScroll3D = {open, close, enableAudio:toggleAudio, async loadAuthorisedAsset(url) {
+  const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
+  return new GLTFLoader().loadAsync(url);
+}};
