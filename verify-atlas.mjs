@@ -58,6 +58,9 @@ const riverReview=pendingBuildingReview.find(segment=>segment.id==='river-west')
 assert.deepEqual(riverReview?.sourceTiles,[5]);
 assert.equal(riverReview?.decision,'retain-pending');
 assert.ok(riverReview?.next.includes('屋脊'));
+const marketReview=pendingBuildingReview.find(segment=>segment.id==='market-rear');
+assert.deepEqual(marketReview?.sourceTiles,[4,5]);
+assert.equal(marketReview?.decision,'retain-pending');
 assert.equal(mapped.filter(e=>e.type==='P').length,crowd.people.filter(p=>!p.route).length+3);
 assert.deepEqual(mapped.filter(e=>e.uncertain).map(e=>e.id),['S002','S007','S010']);
 assert.equal(new Set(mapped.map(e=>Math.floor(e.pixel[0]/source.tile))).size,12);
