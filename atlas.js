@@ -46,7 +46,8 @@ export function snapshot(entries) {
 export function makeAtlas(buildings,people) {
   const roofs=new Map(roofMarks.map(mark=>[code('B',mark[0]),mark]));
   const reviews=new Map(pendingBuildingReview.flatMap(segment=>
-    segment.ids.map(id=>[id,{segment:segment.id,title:segment.title,note:segment.note}])));
+    segment.ids.map(id=>[id,{segment:segment.id,title:segment.title,note:segment.note,
+      status:segment.status,sourceTiles:segment.sourceTiles,decision:segment.decision,next:segment.next}])));
   const records=buildings.map(b=>{
     const mark=roofs.get(b.id);
     if(!mark) return {...b,type:'B',pixel:null,review:reviews.get(b.id)};

@@ -129,7 +129,7 @@ export const roads = [
 // review index, not new image coordinates. A null pixel remains the source of
 // truth until a defensible roof or facade point is read from the handscroll.
 export const pendingBuildingReview = [
-  {id:'river-west',title:'桥西临河连续铺舍',status:'待核',ids:['B046','B047','B048','B050','B051'],note:'河岸屋檐相互遮挡，先核屋脊是否分栋。'},
+  {id:'river-west',title:'桥西临河连续铺舍',status:'待核',sourceTiles:[5],decision:'retain-pending',next:'逐处确认屋脊是否分栋，再判断后排院落和临水檐线的对应关系。',ids:['B046','B047','B048','B050','B051'],note:'第05段上方河岸可见连续长檐、树枝遮挡和相互叠压屋脊。当前无法同时确认独立院落、屋脊端点和纵深。'},
   {id:'market-rear',title:'桥市后排瓦舍',status:'待核',ids:['B059','B060','B061','B062','B063','B064','B065','B066','B067','B068','B069','B080','B082'],note:'沿河后排仅见连续屋坡，分院和进深待核。'},
   {id:'city-outside',title:'城外长街院落',status:'待核',ids:['B103','B104','B105','B114','B115','B116','B117','B118','B122','B124','B125','B126','B127','B128','B129','B130','B136','B137','B138','B139','B140','B141','B142'],note:'车轿长街到门前直道，优先按街口到院门顺序复核。'},
   {id:'cross-street-east',title:'十字街东段',status:'待核',ids:['B164','B165','B166','B176','B177','B178','B184','B185','B186','B187','B188','B189','B190','B193','B194'],note:'横街敞棚与短脊叠压，暂不拆分为新落点。'},

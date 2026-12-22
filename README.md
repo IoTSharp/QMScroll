@@ -57,7 +57,7 @@ node serve.mjs
 
 对照图使用 [Wikimedia Commons 的张择端本图版](https://commons.wikimedia.org/wiki/File:Alongtheriver_QingMing.jpg)，38,414 × 1,800 像素，含两端装裱。保留原方向和全部边界，原点在左上角，向右、向下递增。按宽 3,200 像素从左切成 12 段，最右一段宽 3,214 像素。使用 Lanczos 缩至一半，以 WebP 质量 89 保存。浏览器打开面板才取切片，最多保留四片。图版按来源页 PD-Art 标示，复用时请核实当地适用条件。
 
-[卷面数据](scroll-data.js) 保存底图指纹、屋顶和路段，并将 67 处待核建筑按五个连续街区分段。[船只](boats.js) 直接驱动船模。[人物](figures.js) 合并[郊野与埠头](figures-river.js)、[桥市与城外](figures-market.js)和[城内](figures-city.js)的人工选点。[对照表](atlas.js) 将原图像素与三维米制坐标关联，Y 轴向上。可在原卷上用切片序号和片内坐标增加记录，既有编号请保持不变。
+[卷面数据](scroll-data.js) 保存底图指纹、屋顶和路段，并将 67 处待核建筑按五个连续街区分段。[建筑复核路线](docs/building-review-route.md) 记录当前证据、决定和下一道判断门槛。[船只](boats.js) 直接驱动船模。[人物](figures.js) 合并[郊野与埠头](figures-river.js)、[桥市与城外](figures-market.js)和[城内](figures-city.js)的人工选点。[对照表](atlas.js) 将原图像素与三维米制坐标关联，Y 轴向上。可在原卷上用切片序号和片内坐标增加记录，既有编号请保持不变。
 
 「局部暂配」可单列 B049、B076、B078、B106、B163 和 B175。原卷能看清一段檐口或屋坡，无法确定分栋与纵深。导出时用 `evidence: "partial"` 标记这种对应关系。没有可靠原图落点的建筑仍归「待核建筑」，像素值为空。
 
