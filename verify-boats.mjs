@@ -111,6 +111,20 @@ for(const vessel of vessels) {
     assert.deepEqual(crew,[x+3,y,z]);
     assert.ok(length/2-3>.98 && yaw===0,id+' crew');
     assert.ok(hasDeck(...crew,true),id+' crew footing');
+    assert.ok(Array.isArray(vessel.crewPositions) && vessel.crewPositions.length===3,
+      id+' three rowers');
+    assert.deepEqual(vessel.crewPositions[1],crew,id+' center rower');
+    for(const [i,position] of vessel.crewPositions.entries()) {
+      budget();
+      assert.equal(position.length,3,id+' rower '+i+' coordinates');
+      assert.ok(Math.abs(position[0]-x)<length/2 && Math.abs(position[2]-z)<width/2,
+        id+' rower '+i+' within deck');
+      assert.ok(hasDeck(...position,true),id+' rower '+i+' footing');
+      for(const other of vessel.crewPositions.slice(0,i)) {
+        assert.ok(Math.hypot(position[0]-other[0],position[2]-other[2])>.5,
+          id+' rower spacing');
+      }
+    }
   }
 
   // Conservative horizontal rectangles include the projecting steering

@@ -67,8 +67,8 @@ try {
     if(!small || studies) {
       await page.selectOption('#atlas-type','highlights');
       const ids=await page.locator('#atlas-result option').evaluateAll(opts=>opts.map(o=>o.value));
-      assert.deepEqual(ids,['B029','S017','G014','B030','B031']);
-      for(const id of ids.slice(0,small?1:5)) {
+      assert.deepEqual(ids,['B029','S017','G014','B030','B031','B084','B093']);
+      for(const id of ids.slice(0,small?1:7)) {
         budget();
         await page.selectOption('#atlas-result',id);
         await click('#atlas-flight');

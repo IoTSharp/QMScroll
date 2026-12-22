@@ -7,7 +7,7 @@ const TAU = PI * 2;
 const dyes = [0x647675,0xada088,0x956454,0x596455,0x9f835c,0xa69179,0x605460,
   0x484e57,0x996052,0x496461,0x725439,0xb0ab93,0x89695d,0x947450];
 const skin = 0xc48861, hair = 0x221c1b, reed = 0xb38950, oak = 0x69442b;
-const waistAngles={lean:.63,rest:.27,point:.36,signal:.1,brace:.47,seated:.19,welcome:.16,talk:.08};
+const waistAngles={lean:.63,rest:.27,point:.36,signal:.1,brace:.47,seated:.19,welcome:.16,talk:.08,row:.34,exchange:.24,receive:.2,wait:.16,carry:.46,lead:.28,load:.54,escort:.18};
 const seatDrop=.377;
 
 // Closed street paths with semicircular ends, parameterised by distance in
@@ -337,7 +337,7 @@ export function buildCitizens(T,scene,surfaces={}) {
   // Work in body space. The bridge faces -X, so local right runs along
   // world Z. Place both wrists independently even on the steep approaches.
   // The two equal-length sleeve segments pivot about shoulder and elbow.
-  function gesture({x,y,z,scale,activity,dye,aboard},side,lean,pulse) {
+  function gesture({x,y,z,scale,activity,dye,aboard,rowPhase=0},side,lean,pulse) {
     const lateral=side*.197, shoulderZ=.337*sin(lean);
     const shoulderY=1+.337*cos(lean)-(activity==='seated'?seatDrop:0);
     const pointing=activity==='point' && side===1;
@@ -361,6 +361,39 @@ export function buildCitizens(T,scene,surfaces={}) {
       reach=.459-shoulderZ;
       drop=shoulderY-.783-(side>0?.055*(pulse+1):0);
       palmPitch=.06;
+    } else if(activity==='row') {
+      // The three rowers on each marked oar boat share this stroke phase.
+      // Hands travel down the same sweep while the small side offset keeps
+      // their wrists separated on the shaft.
+      reach=.41+.09*pulse+side*.025;
+      drop=.31-.03*pulse;
+      palmPitch=-.15+.18*pulse;
+    } else if(activity==='exchange' || activity==='receive') {
+      // Keep the hands at the counter height. The vendor reaches with the
+      // near hand while the customer receives the bowl and keeps the other
+      // hand close to the waist for the small money bundle.
+      const handing=activity==='exchange' ? side===1 : side===-1;
+      reach=handing ? .46+.025*pulse : .15;
+      drop=handing ? .22-.025*pulse : .46+.02*pulse;
+      palmPitch=handing ? -.08+.12*pulse : 1.02;
+    } else if(activity==='wait') {
+      reach=.12;
+      drop=.53+.02*pulse;
+      palmPitch=1.08;
+    } else if(activity==='carry') {
+      reach=.34+side*.025+.02*pulse;
+      drop=.31-.02*pulse;
+      palmPitch=.12;
+    } else if(activity==='lead' || activity==='escort') {
+      const guide=activity==='lead' ? side===1 : side===-1;
+      reach=guide ? .43+.03*pulse : .14;
+      drop=guide ? .24-.03*pulse : .49;
+      palmPitch=guide ? -.16+.08*pulse : 1.02;
+    } else if(activity==='load') {
+      const braced=side===1;
+      reach=braced ? .37+.03*pulse : .17;
+      drop=braced ? .28-.025*pulse : .47;
+      palmPitch=braced ? .03 : 1.08;
     } else if(activity==='brace') {
       // S017 aft crew member leans over the cabin edge. Both cuffs stay
       // behind the roof and the open palms extend over its two pitches.
@@ -395,7 +428,7 @@ export function buildCitizens(T,scene,surfaces={}) {
     const slope=camera ? Math.tan(camera.fov*Math.PI/360)/camera.zoom : 0;
     const cone=1/Math.sqrt(1+slope*slope*(1+(camera?.aspect??1)**2));
     for(const citizen of people) {
-      const {route,job,scale,seed,dye,activity,aboard}=citizen;
+      const {route,job,scale,seed,dye,activity,aboard,rowPhase=0}=citizen;
       // A brief stop every 16 s. All members of a lane share its clock so
       // loaded carts never catch another walker when the queue slows down.
       const t=route ? seconds+route.phase : seconds;
@@ -432,7 +465,7 @@ export function buildCitizens(T,scene,surfaces={}) {
       const phase=travel*TAU/(1.22*scale)+seed;
       const walking=route ? min(1,remainder*3,max(0,14-remainder)*3) : 0;
       const isCart=job==='cart', loaded=isCart || job==='carrier';
-      const pulse=activity ? sin(t*1.61+seed) : 0;
+      const pulse=activity ? sin(t*1.61+(activity==='row'?rowPhase:seed)) : 0;
       const lean=activity ? waistAngles[activity]+.047*pulse :
         loaded?.129:job==='elder'?.087:.019;
       const bounce=walking*.026*abs(sin(phase))+.004*sin(2*t+seed);
@@ -453,7 +486,7 @@ export function buildCitizens(T,scene,surfaces={}) {
         // Follow the bow from the downhill positions. The lookout on the
         // forward deck turns up towards the bridge in answer.
         const turn=watching ? atan2(-8.5-z,3.4) : seated?.32:activity==='brace'?.57:0;
-        const pitch=watching?.61:seated?.28:activity==='signal'?-.39:.12;
+        const pitch=watching?.61:seated?.28:activity==='signal'?-.39:activity==='row'?-.16+.22*pulse:.12;
         local(head,torso,0,1.584,.015,pitch-lean+.07*pulse,turn+.1*sin(t+seed));
       } else local(head,torso,0,1.584,.015,-lean*.7+.04*sin(2*t+seed),.29*sin(.83*t+seed));
       draw(citizen.face,head);

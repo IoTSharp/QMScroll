@@ -42,9 +42,9 @@ export function atlasPanel(T,records,camera,fly,release) {
     el('level').textContent=categories[entry.type]+' · '+status;
     el('pixel').textContent=pixel ? '原图 '+pixel.join(', ')+' px':'暂无原图落点';
     el('xyz').textContent=metres(world);
-    el('note').textContent=entry.note || (!pixel?'仅有三维坐标，未与原卷绑定。':
+    el('note').textContent=entry.note || (entry.review ? '待核街区 · '+entry.review.title+'。'+entry.review.note : (!pixel?'仅有三维坐标，未与原卷绑定。':
       entry.type==='P'?'标记取自画中可见人物。职业和面貌为推演。':
-      entry.path?'画中取街道一点，三维坐标指向路段中部。':'以可见屋顶或门面为参照。形制、间距和朝向经压缩调整。');
+      entry.path?'画中取街道一点，三维坐标指向路段中部。':'以可见屋顶或门面为参照。形制、间距和朝向经压缩调整。'));
     if(group) link(group);
     if(members) for(const m of members) link(m.id);
     if(aboard) link(aboard);

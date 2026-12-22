@@ -49,11 +49,19 @@ assert.ok(quay.children.length>0 && quay.children.length<160);
 let total = 0;
 for (const mesh of quay.children) {
   checkBudget();
+  if (mesh.name==='B093-waterway') {
+    assert.ok(mesh.isMesh && mesh.geometry.attributes.position.count>0,mesh.name);
+    assert.ok(mesh.position.y>0 && mesh.position.y<.02,mesh.name+' level');
+    geometry(mesh);
+    continue;
+  }
   assert.ok(mesh.isInstancedMesh);
   assert.ok(mesh.instanceMatrix.array.every(Number.isFinite),mesh.name);
   total += mesh.count;
   geometry(mesh);
 }
+assert.deepEqual(quay.userData.waterway?.id,'B093');
+assert.equal(quay.userData.waterway?.status,'局部复原');
 assert.equal(manifest.characters.length,3);
 for (const {id} of manifest.characters) {
   checkBudget();

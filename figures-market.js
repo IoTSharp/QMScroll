@@ -43,5 +43,13 @@ export const marketGroups = [
   [189,3,'街市驭车',.37,27.47,1.37,[[268,479],[327,452],[389,460],[460,480]]],
   [190,3,'檐下交谈',.38,30.75,1.44,[[38,828],[115,785,'elder'],[162,798],[236,741]]],
   [191,3,'店口围看',8.39,29.98,-1.39,[[11,514],[99,597],[113,522],[140,550]]],
-  [192,3,'牛车侧行',8,32.85,-1.23,[[151,669],[397,614]]]
+  [192,3,'牛车侧行',8,32.85,-1.23,[[151,669],[397,614]]],
+  // B084 lies on the bridge stall. The three figures share the deck height
+  // and leave the central cartway open while the vendor and customer meet at
+  // the counter. Hand-to-hand exchange is an interpretation of the tiny
+  // source marks, so each note keeps the uncertainty visible in the atlas.
+  [193,5,'桥上摊棚交易',6.95,-7.42,-1.57,[
+    [1431,347,'vendor',6.35,-7.61,-1.57,'exchange','摊主从台面递出酒碗，身体向客人侧倾。交易手势为场景推演。'],
+    [1457,365,'worker',5.85,-7.16,-1.57,'receive','客人伸手接碗，另一手收住钱帛。手部位置按台面高度推演。'],
+    [1411,394,'carrier',5.35,-7.04,-1.57,'wait','担筐客在棚侧候买，肩带和站位让出桥心通道。']]]
 ];

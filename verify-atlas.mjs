@@ -4,7 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import { buildQuay } from './architecture.js';
 import { buildCitizens } from './citizens.js';
 import { bounds, floorAt, bridgeHeight } from './navigation.js';
-import { source, tileURL, roofMarks, quayRow } from './scroll-data.js';
+import { source, tileURL, roofMarks, quayRow, pendingBuildingReview, pendingBuildingIds } from './scroll-data.js';
 import { highlights, makeAtlas, nearest, targetPose, snapshot } from './atlas.js';
 
 const deadline=Date.now()+6000;
@@ -32,6 +32,15 @@ const scene=new T.Scene();
 const quay=buildQuay(T,scene);
 const {buildings,obstacles}=quay.userData;
 const crowd=buildCitizens(T,scene,{women:new T.Texture(),travellers:new T.Texture()});
+const rowers=crowd.people.filter(p=>p.activity==='row');
+assert.equal(rowers.length,9,'three synchronized rowers per marked oar boat');
+for(const id of ['S013','S018','S022']) {
+  const crew=rowers.filter(p=>p.aboard===id);
+  assert.equal(crew.length,3,id+' rower count');
+  assert.equal(new Set(crew.map(p=>p.rowGroup)).size,1,id+' shared row group');
+  assert.equal(new Set(crew.map(p=>p.rowPhase)).size,1,id+' synchronized row phase');
+}
+const activityCount=crowd.people.filter(p=>p.activity).length;
 const entries=makeAtlas(buildings,crowd.people);
 const ids=new Set(entries.map(r=>r.id));
 assert.equal(entries.length,ids.size);
@@ -41,6 +50,10 @@ assert.equal(mapped.filter(e=>e.type==='B').length,roofMarks.length);
 assert.equal(new Set(roofMarks.map(([n])=>n)).size,roofMarks.length);
 assert.equal(new Set(mapped.filter(e=>e.type==='B').map(e=>e.pixel.join(','))).size,roofMarks.length);
 assert.equal(mapped.filter(e=>e.evidence==='partial'&&e.note).length,6);
+assert.equal(pendingBuildingIds.length,67,'67 buildings remain in review');
+assert.equal(new Set(pendingBuildingIds).size,67,'pending building IDs are unique');
+assert.deepEqual(entries.filter(e=>e.type==='B'&&!e.pixel).map(e=>e.id).sort(),[...pendingBuildingIds].sort());
+assert.equal(pendingBuildingReview.flatMap(segment=>segment.ids).length,67,'review segments cover all pending buildings');
 assert.equal(mapped.filter(e=>e.type==='P').length,crowd.people.filter(p=>!p.route).length+3);
 assert.deepEqual(mapped.filter(e=>e.uncertain).map(e=>e.id),['S002','S007','S010']);
 assert.equal(new Set(mapped.map(e=>Math.floor(e.pixel[0]/source.tile))).size,12);
@@ -70,6 +83,15 @@ assert.ok(galleryBelow(...indexed.get('G046').world));
 assert.equal(exported.entries.length,entries.length);
 assert.ok(exported.entries.every(e=>e.members?.every(id=>ids.has(id))??true));
 assert.ok(exported.entries.every(e=>e.related?.every(id=>id!==e.id && ids.has(id))??true));
+assert.deepEqual(quay.userData.waterway?.id,'B093');
+assert.equal(indexed.get('B084').related.includes('G193'),true);
+assert.equal(indexed.get('G193').members.length,3);
+assert.deepEqual(indexed.get('G193').members.map(e=>e.activity),['exchange','receive','wait']);
+assert.ok(quay.userData.palanquin?.shafts===2);
+for(const id of ['G107','G113','G115','G122','G123']) {
+  const members=indexed.get(id).members;
+  assert.ok(members.some(member=>['carry','lead','load','escort'].includes(member.activity)),id+' procession activity');
+}
 assert.ok(highlights.every(id=>indexed.get(id).related.length>0));
 assert.deepEqual(indexed.get('G014').pixel,[19478,202]);
 assert.equal(indexed.get('G014').members.length,5);
@@ -121,7 +143,10 @@ for(const e of (sample?entries.slice(0,1):entries)) {
     if(ship.id==='S017') {
       assert.equal(y,ship.world[1],id+' deck height');
       assert.ok(Math.abs(x-ship.world[0])<ship.length/2 && Math.abs(z-ship.world[2])<ship.width/2,id+' deck bounds');
-    } else assert.deepEqual(e.world,ship.crew,id);
+    } else {
+      assert.ok(ship.crewPositions?.some(position=>position.every((value,i)=>value===e.world[i])),
+        id+' deck rower position');
+    }
   }
   if(e.path) {
     assert.ok(e.path.length<=16);
@@ -148,11 +173,11 @@ for(const t of (sample?[0]:[0,.6,1.2,1.8,2.4,3])) {
   pointer.getMatrixAt(0,wrist);
   heights.push(wrist.elements[13]);
   let hands=0;
-  assert.ok(palm.count<=48);
+  assert.ok(palm.count<=activityCount*2);
   for(let i=0;i<palm.count;i++) {
     palm.getMatrixAt(i,wrist);
     const [x,y,z]=wrist.elements.slice(12,15);
-    if(x<3.8 || z>0) continue; // crew on S017 and the upper galleries
+    if(x<3.8 || z>0 || Math.abs(x-4.068)>.003) continue; // S017 rail hands only
     assert.ok(Math.abs(x-4.068)<.003 && Math.abs(y-bridgeHeight(z)-.913)<.003,'handrail');
     hands++;
   }

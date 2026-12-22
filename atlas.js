@@ -1,6 +1,6 @@
 import { boats } from './boats.js';
 import { actors } from './figures.js';
-import { source, pixelAt, roads, roofMarks } from './scroll-data.js';
+import { source, pixelAt, roads, roofMarks, pendingBuildingReview } from './scroll-data.js';
 import { aim, bounds, clamp, floorAt, land, views } from './navigation.js';
 
 const code=(prefix,n)=>prefix+String(n).padStart(3,'0');
@@ -9,7 +9,7 @@ export const categories={B:'建筑',S:'船只',G:'人物组',P:'人物',R:'街�
 
 // Same map and navigation as the rest of the scroll. Oblique views expose
 // the arch and lowered spar, avoiding a generic approach through shop roofs.
-export const highlights=['B029','S017','G014','B030','B031'];
+export const highlights=['B029','S017','G014','B030','B031','B084','B093'];
 const studies={
   B029:{eye:[-13.4,4.4,-6.8],look:[5.8,2.04,-8.5],walk:[5.54,-3.56],links:['S017','G014','B084','R009']},
   S017:{eye:[3.25,3.72,.06],look:[-.38,.47,-8.5],walk:[-2.15,-4.1],links:['P003','G045','G014','B029']},
@@ -17,10 +17,13 @@ const studies={
     note:'观船人沿临船一侧聚集。能辨出伸臂与俯身的轮廓，前后遮挡处依栏高和桥坡推算手脚位置。'},
   G015:{eye:[-.03,3.71,-12.51],look:[4.24,3.2,-11.81],walk:[5.54,-13.36],links:['G014','S017'],
     note:'从桥顶往下，头肩随栏杆逐渐降低。部分脚步被栏板挡住，按桥坡安排扶栏与探身动作。'},
-  B084:{eye:[4.72,4.04,-6.6],look:[6.87,3.79,-8.54],walk:[5.54,-7.12],links:['B029','G014']},
+  B084:{eye:[4.72,4.04,-6.6],look:[6.87,3.79,-8.54],walk:[5.54,-7.12],links:['B029','G014','G193'],
+    note:'桥上摊棚沿下游栏边展开。竹格压住草苫，摊主把酒碗递给靠近台面的客人，另一人收下钱帛。人物手势和交易物件按可见尺度补景。'},
   G045:{eye:[-.39,2.81,-1.51],look:[-1.51,.74,-8.5],walk:[-2.15,-4.1],links:['P003'],
     note:'篷前和舱后各取一处可辨人影，与船头艄公共用同一甲板。示意、侧身和握篙的时刻由模型设定。'},
   B030:{eye:[2.46,6.46,21.95],look:[4,5.93,40],walk:[4,32.4],links:['G046','G031','G109','R015','B093']},
+  B093:{eye:[9.1,4.08,28.15],look:[4.02,-.23,29.8],walk:[4,25.2],links:['B030','R014'],
+    note:'城前栏桥保留平直木面和两侧栏杆。桥下加入浅窄水道、土岸和桥脚阴影，水道与岸线仍是局部复原。'},
   B031:{eye:[.1,4.29,58.1],look:[9.46,3.77,55.67],walk:[4.1,53.1],links:['G047','G034','G118','G119','R017']},
   G046:{eye:[-2.64,8.66,39.32],look:[-.05,7.81,40.04],walk:[4,32.4],links:['B030']},
   G047:{eye:[7.02,5.2,63.14],look:[9.36,4.53,61.79],walk:[4.1,57.5],links:['B031']}
@@ -31,7 +34,8 @@ export function snapshot(entries) {
     version:1,source,categories,
     coordinates:{pixel:'原图左上为原点，向右、向下为正，空值表示未绑定。',
       world:'场景米制 [X,Y,Z]，Y 向上。流动行人为导出时位置。',
-      interpretation:'人工目视落点。人物身份、三维位置与距离为推演，非历史测绘。'},
+      interpretation:'人工目视落点。人物身份、三维位置与距离为推演，非历史测绘。',
+      buildingReview:pendingBuildingReview},
     entries:entries.map(e=>({...e,members:e.members?.map(m=>m.id),
       world:e.world.map(v=>+v.toFixed(3))}))
   };
@@ -41,9 +45,11 @@ export function snapshot(entries) {
 // never invent an image coordinate by inverting a global projection.
 export function makeAtlas(buildings,people) {
   const roofs=new Map(roofMarks.map(mark=>[code('B',mark[0]),mark]));
+  const reviews=new Map(pendingBuildingReview.flatMap(segment=>
+    segment.ids.map(id=>[id,{segment:segment.id,title:segment.title,note:segment.note}])));
   const records=buildings.map(b=>{
     const mark=roofs.get(b.id);
-    if(!mark) return {...b,type:'B',pixel:null};
+    if(!mark) return {...b,type:'B',pixel:null,review:reviews.get(b.id)};
     const [,tile,u,v,name,note,evidence]=mark;
     return {...b,type:'B',pixel:pixelAt(tile,u,v),name,note,evidence};
   });

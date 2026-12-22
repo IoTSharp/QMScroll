@@ -363,7 +363,9 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     // The scroll’s bridge is usually called Hongqiao. Meng Yuanlao describes
     // similar single spans made from great timbers, with touches of red paint.
     origin(5.8,-8.5);
-    block(1.15,0,1.09,2.35);
+    // Keep the goods footprint collidable while leaving a narrow west-side
+    // service edge for the vendor and customer to meet at the counter.
+    block(1.15,0,.7,2.35);
     for (const s of [-1,1]) block(s*1.785,0,.16,19.8);
     const height = z => bridgeHeight(z-8.5);
     // A shaded stall along the downstream rail. Leave the middle clear for carts.
@@ -759,7 +761,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     pennant(w*.365,3.697,cloth);
   }
 
-  function mooredBarge({world:[x,y,z],length,width,yaw,kind}) {
+  function mooredBarge({world:[x,y,z],length,width,yaw,kind,crewPositions}) {
     origin(x,z,yaw);
     frame.setPosition(x,y,z);
     const r=width/2, half=length/2;
@@ -861,8 +863,18 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       for(let j=0;j<6;j++) box(aged,half-.93+j*.16,.19,0,.155,.091,r*1.31);
       const pin=half-.168;
       drum(oak,pin,.58,0,.102,.78,.102);
-      rod(oak,.079,[half-.37,1.01,.48],[half+1.32,-1.16-y,-.61]);
-      box(beam,half+1.19,-.97-y,-.51,.72,.079,.245,0,.57,-.738);
+      // Keep one sweep for compatibility, then add one matching sweep per
+      // marked crew position. Their handles share the same reach so the
+      // animated rowers' hands have visible wooden tools to follow.
+      const rowers=crewPositions?.length ? crewPositions : [[x+3,y,z]];
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      for(const [i,[wx,,wz]] of rowers.entries()) {
+        const dx=wx-x,dz=wz-z;
+        const lx=dx*c+dz*s,lz=-dx*s+dz*c;
+        const side=lz===0 ? (i%2 ? 1 : -1) : Math.sign(lz);
+        rod(oak,.064,[lx-.37,1.01,lz+side*.16],[lx+1.32,-1.16-y,lz+side*.54]);
+        box(beam,lx+1.19,-.97-y,lz+side*.5,.72,.079,.21,0,.57,-.738);
+      }
     } else {
       for(const s of [-1,1]) drum(oak,half*.61,.276,s*r*.384,.51,.542,.51);
     }
@@ -1281,6 +1293,26 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       [3.3,6.1,3.3,9.7],[8.4,6.1,8.4,9.7],[3.3,9.22,8.4,9.22]]);
   }
 
+  // A compact sedan chair anchors the carrying poses in G122/G123 in front
+  // of the wine hall. The canopy, curtains and paired shafts are deliberately
+  // plain because the handscroll only exposes a small procession silhouette.
+  function palanquin() {
+    origin(2.05,62.2,0);
+    quay.userData.palanquin={center:[2.05,62.2],shafts:2,status:'局部姿态锚点'};
+    box(aged,0,1.16,0,1.24,1.18,1.02);
+    box(rust,0,2.01,0,1.55,.14,1.52);
+    for (const side of [-1,1]) {
+      box(blue,side*.58,1.58,0,.055,.89,.93);
+      rod(beam,.074,[side*.67,.98,-2.12],[side*.67,.98,2.12]);
+      drum(oak,side*.67,.98,-2.2,.103,.22,.103,PI/2);
+      drum(oak,side*.67,.98,2.2,.103,.22,.103,PI/2);
+    }
+    for (const z of [-.62,.62]) {
+      rod(aged,.026,[0,1.94,z],[0,2.16,z]);
+      box(straw,0,1.92,z,1.34,.09,.08);
+    }
+  }
+
   // Low courtyard wings and farm buildings use the same pitch on both
   // sides. Vary the bay widths and front setbacks along each lane.
   function dwelling(x,z,yaw,w,d,h,reed=false,number) {
@@ -1341,6 +1373,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
 
   function streets() {
     wineHall();
+    palanquin();
     seed=layoutAfter.B031;
     const flags = [rust,straw,blue];
     for (const s of [-1,1]) {
@@ -1549,6 +1582,33 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       box(oak,s*2.81,1.1,j*1.08,.193,.08,.193);
     }
     for (const y of [.31,.58,.92]) box(aged,s*2.81,y,0,.116,.096,6.6);
+  }
+  // B093. A shallow local channel sits below the front bridge. The handscroll
+  // only exposes the crossing and dark water under its rails, so keep the
+  // banks narrow and leave the exact downstream course open for later review.
+  origin();
+  const canalGeometry = new THREE.PlaneGeometry(5.38,16.8,48,24);
+  const canalVertices = canalGeometry.attributes.position;
+  for (let i=0;i<canalVertices.count;i++) {
+    const cx=canalVertices.getX(i), cz=canalVertices.getY(i);
+    canalVertices.setZ(i,.012*sin(cx*3.4+cz*.41)+.008*cos(cz*1.7-cx*2.2));
+  }
+  canalGeometry.computeVertexNormals();
+  const canal = new THREE.Mesh(canalGeometry,new THREE.MeshPhysicalMaterial({
+    color:0x4e756c,roughness:.33,clearcoat:.55,clearcoatRoughness:.24,
+    transparent:true,opacity:.91
+  }));
+  canal.name='B093-waterway';
+  canal.rotation.x=-PI/2;
+  // Keep the shallow surface just below the timber deck and above the
+  // surrounding ground mesh so it remains visible from the gate approach.
+  canal.position.set(4,.008,29.8);
+  canal.receiveShadow=true;
+  quay.add(canal);
+  quay.userData.waterway={id:'B093',center:[4,.008,29.8],size:[5.38,16.8],status:'局部复原'};
+  for (const side of [-1,1]) {
+    const cx=4+side*2.87;
+    box(earthwork,cx,.035,29.8,.38,.35,16.9);
   }
   // Upstairs furnishings never block the path beneath the gallery.
   for(const {x,y,z,yaw} of gallerySeats) {

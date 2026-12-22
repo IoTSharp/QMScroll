@@ -64,13 +64,20 @@ const groups = [
   [41,0,'卷尾挑担',2.14,93.48,1.6,[[629,545,'carrier'],[751,538,'carrier'],[810,503],[844,555]]],
   ...cityGroups,...marketGroups,...riverGroups
 ];
-const deckhands = [[42,13,6,1492,419],[43,18,5,924,349],[44,22,4,1427,124]];
+// Each oar boat has three visible rowers. The source marks are kept close to
+// the boat's original pixel while staying distinct for atlas export. A shared
+// rowGroup and evenly spaced phase make their stroke visibly synchronous.
+const deckhands = [
+  [42,13,6,[[1492,419],[1501,423],[1510,428]]],
+  [43,18,5,[[924,349],[934,357],[944,344]]],
+  [44,22,4,[[1427,124],[1437,132],[1447,118]]]
+];
 export const groupId = n=>'G'+String(n).padStart(3,'0');
 export const figures = groups.flatMap(([n,t,title,cx,cz,angle,points])=>
   points.map(([u,v,job='worker',px,pz,yaw=angle,activity,note],i)=>{
     const offset=(i-(points.length-1)/2)*.76;
     const x=px??cx+Math.cos(angle)*offset, z=pz??cz-Math.sin(angle)*offset;
-    const y=n===28 ? .04 : hallHeight(x,z);
+    const y=n===28 ? .04 : n===193 ? bridgeHeight(z) : hallHeight(x,z);
     return {id:groupId(n)+'-'+(i+1),group:groupId(n),title,pixel:pixelAt(t,u,v),job,x,y,z,yaw,activity,note};
   }));
 // Keep the original seven in the crowd's original render order. Existing
@@ -84,10 +91,16 @@ figures.splice(figures.findIndex(p=>p.group==='G016'),0,
   spectator('G015',3,330,125,-12.35,'worker','lean',0x997158,'wrap','桥坡三人中靠近桥顶的一人，依巾帽和头部位置落点。'),
   spectator('G015',4,346,132,-12.9,'worker','rest',0xab957a,'wrap','桥坡三人中间的看客，身体局部被木栏遮挡。')
 );
-for (const [n,ship,t,u,v] of deckhands) {
-  const {crew:[x,y,z],id:aboard}=boats.find(b=>b.id==='S'+String(ship).padStart(3,'0'));
-  figures.push({id:groupId(n)+'-1',group:groupId(n),title:'操橹船工',aboard,
-    pixel:pixelAt(t,u,v),job:'worker',x,y,z,yaw:Math.PI/2});
+for (const [n,ship,t,pixels] of deckhands) {
+  const boat=boats.find(b=>b.id==='S'+String(ship).padStart(3,'0'));
+  const positions=boat.crewPositions??[boat.crew];
+  positions.forEach(([x,y,z],i)=>{
+    const [u,v]=pixels[i]??pixels.at(-1);
+    figures.push({id:groupId(n)+'-'+(i+1),group:groupId(n),title:'合力摇橹船工',aboard:boat.id,
+      pixel:pixelAt(t,u,v),job:'worker',x,y,z,yaw:Math.PI/2,activity:'row',
+      rowGroup:boat.id,rowPhase:0,rowIndex:i,
+      note:'与同船两名船工保持同一划桨节拍，手脚和躯干倾角为动作推演。'});
+  });
 }
 
 // Tile 06 shows workers on both sides of the awning. Pick two visible
