@@ -6,6 +6,14 @@ const eye = 1.62;
 const tau = Math.PI*2;
 const shortAngle = a=>a-Math.round(a/tau)*tau;
 
+// B029 deck surface. Use world Z for pedestrians, planking and landing.
+export const bridgeHeight = z=>Math.max(0,2.5*(1-((z+8.5)/9.9)**2));
+export function hallHeight(x,z) {
+  if(x>=9.505 && x<=16.775 && Math.abs(z-56)<=7.12) return .26;
+  if(x>=9.015 && x<9.505 && Math.abs(z-56)<=2) return .122;
+  return 0;
+}
+
 export function aim(x,y,z,tx,ty,tz) {
   return [x,y,z,Math.atan2(tx-x,z-tz),Math.atan2(ty-y,Math.hypot(tx-x,tz-z))];
 }
@@ -21,7 +29,7 @@ export const views = {
   market: ['市肆',aim(.45,2.53,57.7,10,3.2,56),'大店门前扎起彩楼欢门，街市在门前交汇。'],
   street: ['十字街',aim(4,4.6,67,28,1,67),'沿横街看看铺面、行旅与路旁院落。'],
   vendor: ['小贩',aim(-.68,1.49,1.68,-1.29,1.34,.37),'赭衣小贩一手提壶，另一手向行人招呼。'],
-  boatman: ['艄公',aim(1.76,1.2,-6.55,2.25,1.06,-8.46),'艄公两手握篙，竹笠下的视线朝向桥孔。'],
+  boatman: ['艄公',aim(3.51,1.32,-7.17,2.25,1.02,-8.29),'艄公两手握篙，竹笠下的视线朝向桥孔。'],
   porter: ['货郎',aim(.13,1.43,1.55,.52,1.25,-.26),'货郎束紧腰带，提着编篮，衣襟掩向右侧。']
 };
 
@@ -42,7 +50,10 @@ export function floorAt(x,z,obstacles) {
   for(const [l,r,t,b] of obstacles) {
     if (x>l-.19 && x<r+.19 && z>t-.19 && z<b+.19) return null;
   }
-  if (onBridge) return Math.max(0,2.5*(1-((z+8.5)/9.9)**2));
+  if (onBridge) return bridgeHeight(z);
+  // B031 faces west. The central stone step leads onto the raised hall.
+  const hall=hallHeight(x,z);
+  if(hall) return hall;
   if (z> -15.32 && z< -1.68) {
     if (z>=-4.51 && x>=-4.58 && x<=-1.62) return -.07;
     if (z>=-4.72 && [-62,-30,44,66].some(center=>Math.abs(x-center)<1.27)) return -.014;

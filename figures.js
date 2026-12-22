@@ -1,8 +1,9 @@
 import { boats } from './boats.js';
-import { pixelAt } from './scroll-data.js';
+import { gallerySeats, pixelAt } from './scroll-data.js';
 import { cityGroups } from './figures-city.js';
 import { marketGroups } from './figures-market.js';
 import { riverGroups } from './figures-river.js';
+import { bridgeHeight, hallHeight } from './navigation.js';
 
 // Entries mark heads or the visible upper torso, not inferred feet. Each
 // group has an independent local baseline x,z and facing angle. Model jobs
@@ -10,9 +11,17 @@ import { riverGroups } from './figures-river.js';
 export const actors = [
   ['vendor',-1.29,0,.37,.36,'提壶小贩',5,943,596],
   ['porter',.52,0,-.26,-.22,'提篮货郎',5,1143,571],
-  ['boatman',2.25,-.18,-8.5,-.34,'船头艄公',6,201,311]
+  ['boatman',2.25,-.18,-8.29,1.35,'船头艄公',6,201,311]
 ];
 
+// Tile 06 shows a row on the ship-facing rail. World Z follows the arch
+// from the market towards the far bank. The pose, costume and spacing are
+// interpretations, particularly where the balustrade hides the lower body.
+function spectator(group,index,u,v,z,job,activity,robe,headwear,note) {
+  return {id:group+'-'+index,group,title:group==='G014'?'桥上观船':'倚栏俯看',
+    pixel:pixelAt(6,u,v),x:4.445,y:bridgeHeight(z),z,yaw:-Math.PI/2,
+    job,activity,robe,headwear,note};
+}
 const groups = [
   [1,11,'疏林赶脚',-99,4,1.45,[[799,420,'carrier']]],
   [2,10,'村前行人',-88,7.65,1.22,[[1236,389]]],
@@ -27,8 +36,6 @@ const groups = [
   [11,7,'水榭窗边',-34,-24.43,.08,[[340,158,'woman'],[358,160],[408,168,'elder']]],
   [12,6,'沿岸牵缆',-29,-16.6,.22,[[1321,83],[1357,98],[1388,107],[1416,125],[1479,156]]],
   [13,6,'柳下候渡',-10,.26,-2.1,[[944,624],[1002,622,'vendor']]],
-  [14,6,'桥上观船',6.53,-6.28,-1.94,[[104,106,'vendor',6.53,-6.28],[139,101,'woman',6.83,-6.96,-.53],[211,92,'elder',6.67,-11.25,-1.59]]],
-  [15,6,'倚栏俯看',4.56,-8.2,-1.57,[[235,97],[281,110],[319,126],[352,137]]],
   [16,5,'桥头往来',8.36,2.65,-1.41,[[1436,539,'woman'],[1476,539],[1497,577,'elder']]],
   [17,5,'伞下商贩',9.55,.32,-1.84,[[1189,486,'vendor'],[1219,491],[1287,422,'woman']]],
   [18,5,'担篮赶集',1.93,7.88,.08,[[1098,780,'vendor'],[1168,767,'carrier']]],
@@ -47,7 +54,7 @@ const groups = [
   [31,2,'城门迎送',2.44,36.7,2.5,[[652,494,'guard'],[677,544,'guard',5.61,36.7,-2.6]]],
   [32,1,'驼前行旅',2.18,46.1,1.62,[[1311,553,'carrier'],[1466,618],[1540,673]]],
   [33,1,'酒瓮旁客',6.1,49.51,-1.46,[[1294,436,'vendor'],[1339,417],[1440,461,'elder']]],
-  [34,1,'正店前客',6.53,55.3,-.53,[[872,453,'woman'],[922,479,'vendor',6.18,56.11,2.78],[750,453,'elder',1.82,60.33,1.34]]],
+  [34,1,'正店前客',6.53,55.3,-.53,[[872,453,'woman',6.35,55.09,1.84],[922,479,'vendor',6.07,55.99,2.78],[750,453,'elder',8.59,57.13,2.15]]],
   [35,1,'迎轿让道',2.19,56.96,1.64,[[632,578],[671,608,'carrier'],[757,607],[863,582,'carrier']]],
   [36,1,'围观街卖',6.82,61.12,-1.7,[[210,380],[246,374,'elder'],[292,407],[339,423],[381,378,'woman']]],
   [37,1,'街口驻足',-7.35,65.03,.06,[[68,558],[97,535,'elder'],[127,543],[159,525,'vendor']]],
@@ -60,14 +67,48 @@ const groups = [
 const deckhands = [[42,13,6,1492,419],[43,18,5,924,349],[44,22,4,1427,124]];
 export const groupId = n=>'G'+String(n).padStart(3,'0');
 export const figures = groups.flatMap(([n,t,title,cx,cz,angle,points])=>
-  points.map(([u,v,job='worker',px,pz,yaw=angle],i)=>{
+  points.map(([u,v,job='worker',px,pz,yaw=angle,activity,note],i)=>{
     const offset=(i-(points.length-1)/2)*.76;
     const x=px??cx+Math.cos(angle)*offset, z=pz??cz-Math.sin(angle)*offset;
-    const y=n===14||n===15 ? 2.5*(1-((z+8.5)/9.9)**2) : n===28 ? .04 : 0;
-    return {id:groupId(n)+'-'+(i+1),group:groupId(n),title,pixel:pixelAt(t,u,v),job,x,y,z,yaw};
+    const y=n===28 ? .04 : hallHeight(x,z);
+    return {id:groupId(n)+'-'+(i+1),group:groupId(n),title,pixel:pixelAt(t,u,v),job,x,y,z,yaw,activity,note};
   }));
+// Keep the original seven in the crowd's original render order. Existing
+// pedestrians use their sequence number to seed face and garment variations.
+figures.splice(figures.findIndex(p=>p.group==='G016'),0,
+  spectator('G014',1,104,106,-5.75,'vendor','lean',0x836555,'wrap','桥坡上俯身看船。下身被前排人影遮住，按扶栏姿势补足。'),
+  spectator('G014',2,139,101,-6.85,'woman','rest',0xb5a580,'knot','相邻人影间露出头肩，性别与发式按模型推演。'),
+  spectator('G014',3,211,92,-9.05,'elder','lean',0x665f5b,'wrap','桥顶一人双臂压低，复原为弯腰向船头张望。'),
+  spectator('G015',1,235,97,-10.15,'worker','rest',0xaf9b76,'wrap','栏杆转坡处的看客，手掌沿扶手高差放置。'),
+  spectator('G015',2,281,110,-11.25,'worker','lean',0x556b68,'hat','浅色帽沿下可见俯身人影，手脚位置由坡度推演。'),
+  spectator('G015',3,330,125,-12.35,'worker','lean',0x997158,'wrap','桥坡三人中靠近桥顶的一人，依巾帽和头部位置落点。'),
+  spectator('G015',4,346,132,-12.9,'worker','rest',0xab957a,'wrap','桥坡三人中间的看客，身体局部被木栏遮挡。')
+);
 for (const [n,ship,t,u,v] of deckhands) {
   const {crew:[x,y,z],id:aboard}=boats.find(b=>b.id==='S'+String(ship).padStart(3,'0'));
   figures.push({id:groupId(n)+'-1',group:groupId(n),title:'操橹船工',aboard,
     pixel:pixelAt(t,u,v),job:'worker',x,y,z,yaw:Math.PI/2});
+}
+
+// Tile 06 shows workers on both sides of the awning. Pick two visible
+// upper bodies, then place their feet on the exposed planks in hull space.
+const barge=boats.find(b=>b.id==='S017');
+const [bx,by,bz]=barge.world;
+for(const [id,u,v,dx,dz,heading,activity,note] of [
+  ['G045-1',344,311,1.55,.43,1.17,'signal','船首篷口旁可见上身。抬手向桥上示意是动作推演。'],
+  ['G045-2',570,147,-3.53,-.14,1.38,'brace','后舱旁有人探身，腿脚受船舷遮挡。扶身看桅的姿势为推演。']
+]) {
+  const c=Math.cos(barge.yaw), s=Math.sin(barge.yaw);
+  figures.push({id,group:'G045',title:'落桅接应',aboard:barge.id,job:'worker',
+    pixel:pixelAt(6,u,v),x:bx+c*dx+s*dz,y:by,z:bz-s*dx+c*dz,yaw:heading+barge.yaw,
+    activity,note});
+}
+figures.push(
+  spectator('G014',4,164,106,-7.4,'worker','point',0xb3a786,'wrap','桥顶左侧一人伸臂，模型将手势引向桥下。'),
+  spectator('G014',5,189,93,-7.95,'worker','rest',0x8c5743,'headcloth','伸臂者旁露出头肩，顺着相邻人影复原为双手扶栏。'),
+  spectator('G015',5,257,101,-10.7,'worker','lean',0x697270,'headcloth','桥顶下坡处相邻两人之间另见巾帽及肩背，补入栏前。'),
+  spectator('G015',6,361,142,-13.45,'worker','lean',0x85624d,'wrap','桥坡三人中最靠近桥脚的一人，按可见头肩补入。')
+);
+for(const seat of gallerySeats) {
+  figures.push({...seat,id:seat.group+'-1',job:'worker',activity:'seated',headwear:'wrap'});
 }

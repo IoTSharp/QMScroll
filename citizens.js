@@ -1,12 +1,14 @@
 import { makeHead, travellerGeometry } from './heads.js';
 import { figures } from './figures.js';
+import { bridgeHeight } from './navigation.js';
 
 const { sin, cos, PI, abs, atan2, max, min } = Math;
 const TAU = PI * 2;
 const dyes = [0x647675,0xada088,0x956454,0x596455,0x9f835c,0xa69179,0x605460,
   0x484e57,0x996052,0x496461,0x725439,0xb0ab93,0x89695d,0x947450];
 const skin = 0xc48861, hair = 0x221c1b, reed = 0xb38950, oak = 0x69442b;
-const heightAt = z => max(0, 2.5*(1-((z+8.5)/9.9)**2));
+const waistAngles={lean:.63,rest:.27,point:.36,signal:.1,brace:.47,seated:.19,welcome:.16,talk:.08};
+const seatDrop=.377;
 
 // Closed street paths with semicircular ends, parameterised by distance in
 // metres. The turn does not teleport a pedestrian or reverse a cart in place.
@@ -23,7 +25,7 @@ function street(x,z,u,v,r,count,speed,phase,bridge=false) {
     out.x = x+dx*l+dz*lateral;
     out.z = z+dz*l-dx*lateral;
     out.yaw = heading-(back ? PI : 0)-a;
-    out.y = bridge ? heightAt(out.z) : 0;
+    out.y = bridge ? bridgeHeight(out.z) : 0;
     return out;
   }
   return {sample,lap,count,speed,phase,bridge};
@@ -83,22 +85,39 @@ function model(T,build) {
 }
 
 // Clothes, head coverings and tools are chosen independently of the route.
-function wardrobe(part) {
+function wardrobe(part,detail) {
   for(const woman of [false,true]) {
     const hem = woman ? .19 : .51;
-    part(woman ? 'skirt' : 'robe',(s)=>{
-      s(0xf7efe3,[[hem,woman?.294:.251,.205],[hem+.05,woman?.293:.248,.203],
-        [.89,.211,.159],[1.07,.17,.126],[1.15,.19,.139],[1.28,.207,.141],
-        [1.355,.216,.127],[1.398,.169,.109],[1.434,.07,.064]],18,.064);
+    const rows=[[hem,woman?.294:.251,.205],[hem+.05,woman?.293:.248,.203],
+      [.89,.211,.159],[1.07,.17,.126],[1.15,.19,.139],[1.28,.207,.141],
+      [1.355,.216,.127],[1.398,.169,.109],[1.434,.07,.064]];
+    function dress(s,full) {
+      s(0xf7efe3,full?rows:rows.slice(0,4),18,.064);
       s(0x645749,[[hem,.258+(woman?.047:0),.21],[hem+.024,.256+(woman?.047:0),.21]],18,.063);
-    },'cloth');
+    }
+    part(woman ? 'skirt' : 'robe',s=>dress(s,true),'cloth');
+    // With a deep forward bend the hem must stay over the legs. The top
+    // overlaps the lower garment under the belt at the waist joint.
+    detail(woman ? 'longHem' : 'shortHem',s=>dress(s,false),'cloth');
+    if(!woman) detail('jacket',s=>s(0xf7efe3,rows.slice(2),18,.064),'cloth');
   }
+  // Drape the cloth over bent knees and leave space beneath the stool.
+  detail('lap',s=>{
+    s(0xf7efe3,[[.254,.23,.066,0,.446],[.435,.232,.119,0,.407],
+      [.515,.235,.359,0,.196],[.588,.218,.314,0,.164],[.627,.204,.162],[.67,.193,.14]],18,.052);
+    s(0x645749,[[.253,.235,.069,0,.446],[.276,.236,.074,0,.441]],18,.04);
+  },'cloth');
   part('collar',(s,o,p)=>{
     s(skin,[[1.394,.069],[1.544,.059]]);
     s(0x3c322c,[[.991,.207,.158],[1.046,.197,.152],[1.065,.179,.14]],14);
-    p(0x352b28,.026,[.065,1.411,.065],[.013,1.27,.154]);
-    p(0xcbbe9d,.019,[-.068,1.414,.069],[.005,1.27,.147]);
-    p(0x443931,.027,[.013,1.27,.154],[-.135,1.074,.111]);
+    // Keep the two facings over the convex chest, through the crossover.
+    for(const side of [-1,1]) {
+      const p1=[side*.065,1.419,.078],p2=[side*.057,1.369,.126];
+      const p3=[side*.024,1.3,.151], end=[.002,1.258,side>0?.166:.15];
+      const col=side>0?0x43372a:0xe0c69d, r=side>0?.023:.018;
+      p(col,r,p1,p2); p(col,r,p2,p3); p(col,r,p3,end);
+    }
+    p(0x443931,.025,[.002,1.258,.166],[-.135,1.074,.111]);
     p(0x635038,.012,[-.093,1.046,.139],[-.133,.804,.186]);
     o(0x997248,-.09,1.03,.151,.028,.028,.022);
   });
@@ -137,6 +156,31 @@ function wardrobe(part) {
     s(0xb28c56,[[.067,.241],[.076,.244],[.177,.055],[.181,.001]],16);
     s(0x57442d,[[.068,.245],[.077,.245]],16);
   },'cloth');
+  detail('headcloth',(s,o,p)=>{
+    s(0xd8c5a1,[[.036,.096,.111],[.078,.099,.108],[.127,.071,.084],[.14,.006]]);
+    s(0x8b755a,[[.043,.097,.112],[.055,.102,.114]]);
+    o(0xc5b397,.014,.065,-.102,.048,.026,.038);
+    p(0xb29a79,.019,[.012,.065,-.11],[-.042,-.069,-.115]);
+    p(0xb29a79,.016,[.012,.065,-.11],[.069,-.029,-.113]);
+  },'cloth');
+  detail('upperSleeve',s=>s(0xf9f5e7,[[-.355,.061],[-.3,.098],[-.19,.103],
+    [-.048,.097],[.036,.069],[.063,.01]],12,.05),'cloth');
+  detail('foreSleeve',s=>{
+    s(0xf9f5e7,[[-.293,.054],[-.271,.072],[-.227,.079],[-.096,.093],
+      [.004,.097],[.058,.048]],12,.055);
+    s(0x594e3e,[[-.306,.054],[-.274,.073],[-.259,.077]],12);
+    s(0xe8d3ad,[[-.287,.071],[-.28,.074]],12);
+  },'cloth');
+  for(const pointing of [false,true]) {
+    detail(pointing?'pointer':'palm',(s,o,p)=>{
+      o(skin,0,0,.05,.046,.029,.073);
+      o(skin,.039,.008,.061,.019,.017,.041,6);
+      for(let i=0;i<4;i++) {
+        const x=.025-i*.018, extended=pointing&&i===0;
+        p(skin,.009,[x,0,.094],[x,extended?0:-.024,extended?.184:.139-i*.004]);
+      }
+    });
+  }
   part('guard',s=>s(hair,[[.035,.093,.111],[.117,.094,.092],[.14,.081,.084],[.144,.004]]));
   part('staff',(s,o,p)=>p(oak,.022,[.164,.331,-.128],[.173,1.09,.072]));
   part('basket',(s,o,p)=>{
@@ -206,7 +250,7 @@ function freight(part) {
 export function buildCitizens(T,scene,surfaces={}) {
   const routes = [
     street(-96,5.48,-14,5.48,.77,16,.89,23),
-    street(5.36,-20.12,5.36,2.98,.47,14,.81,1,true),
+    street(5.5,-20.12,5.5,2.98,.38,14,.81,1,true),
     street(4,5.4,4,88,.91,42,.92,11),
     street(-72,67,87,67,1.03,48,1.02,7),
     street(-40,-15.88,2,-15.88,.293,10,.69,4),
@@ -215,13 +259,14 @@ export function buildCitizens(T,scene,surfaces={}) {
   const people=[];
   function person(job,opts) {
     const i=people.length, female=job==='woman', old=job==='elder';
-    const dye=job==='guard' ? 0x393e45 : dyes[i*5%dyes.length];
+    const dye=opts.robe??(job==='guard' ? 0x393e45 : dyes[i*5%dyes.length]);
     const portrait=job==='guard'?0:old?1:job==='carrier'||opts.aboard?2:null;
     const face=surfaces.travellers && portrait!==null ? 'traveller'+portrait :
       (female && surfaces.women ? 'woman' : 'man')+(old ? 1 : (i*13+1)%3);
     people.push({...opts,job,face,
-      cap:female ? 'knot' : job==='guard' ? 'guard' : job==='camel' || i%6===1 ? 'hat' : 'wrap',
-      dye:new T.Color(dye).multiplyScalar(1.32), scale:(female?.91:old?.94:1)+.043*sin(i*4),seed:i*2.4});
+      cap:opts.headwear??(female ? 'knot' : job==='guard' ? 'guard' : job==='camel' || i%6===1 ? 'hat' : 'wrap'),
+      dye:new T.Color(dye).multiplyScalar(1.32),
+      scale:opts.activity==='seated'?1:(female?.91:old?.94:1)+.043*sin(i*4),seed:i*2.4});
   }
   routes.forEach((route,ri)=>{
     for(let j=0;j<route.count;j++) {
@@ -236,9 +281,9 @@ export function buildCitizens(T,scene,surfaces={}) {
   const group = new T.Group();
   group.name='汴京行旅';
   const batches=new Map();
-  function batch(id,geometry,map) {
+  function batch(id,geometry,map,capacity=people.length*2) {
     const material=new T.MeshStandardMaterial({map:map||null,vertexColors:true,roughness:.88,side:T.DoubleSide});
-    const mesh=new T.InstancedMesh(geometry,material,people.length*2);
+    const mesh=new T.InstancedMesh(geometry,material,capacity);
     mesh.name=id;
     mesh.castShadow=mesh.receiveShadow=true;
     mesh.frustumCulled=false;
@@ -247,7 +292,8 @@ export function buildCitizens(T,scene,surfaces={}) {
     batches.set(id,mesh);
   }
   const part=(id,build,map)=>batch(id,model(T,build),surfaces[map]);
-  wardrobe(part);
+  const hands=2*people.filter(p=>p.activity).length;
+  wardrobe(part,(id,build,map)=>batch(id,model(T,build),surfaces[map],hands));
   freight(part);
   // Beyond street distance draw a single tinted silhouette per pedestrian.
   part('distant',(s,o)=>{
@@ -288,6 +334,60 @@ export function buildCitizens(T,scene,surfaces={}) {
     mesh.setMatrixAt(mesh.count++,matrix);
   }
 
+  // Work in body space. The bridge faces -X, so local right runs along
+  // world Z. Place both wrists independently even on the steep approaches.
+  // The two equal-length sleeve segments pivot about shoulder and elbow.
+  function gesture({x,y,z,scale,activity,dye,aboard},side,lean,pulse) {
+    const lateral=side*.197, shoulderZ=.337*sin(lean);
+    const shoulderY=1+.337*cos(lean)-(activity==='seated'?seatDrop:0);
+    const pointing=activity==='point' && side===1;
+    const signal=activity==='signal' && side===1;
+    let reach,drop,palmPitch;
+    if(pointing) {
+      reach=.565+.016*pulse;
+      drop=.19-.047*pulse;
+      palmPitch=.45-.12*pulse;
+    } else if(signal) {
+      reach=.312+.065*pulse;
+      drop=-.447+.035*pulse;
+      palmPitch=-1.22+.26*pulse;
+    } else if(activity==='welcome' || activity==='talk') {
+      const guide=activity==='welcome';
+      const lifted=guide ? side<0 : side>0;
+      reach=lifted ? (guide?.459:.274)+.045*pulse : .13;
+      drop=lifted ? .165-.087*pulse : .518+.028*pulse;
+      palmPitch=lifted ? -.24+.16*pulse : 1.19;
+    } else if(activity==='seated') {
+      reach=.459-shoulderZ;
+      drop=shoulderY-.783-(side>0?.055*(pulse+1):0);
+      palmPitch=.06;
+    } else if(activity==='brace') {
+      // S017 aft crew member leans over the cabin edge. Both cuffs stay
+      // behind the roof and the open palms extend over its two pitches.
+      reach=(.458-side*.038)/scale-shoulderZ;
+      drop=shoulderY-(1.218-side*.012)/scale;
+      palmPitch=.08;
+    } else if(aboard) {
+      reach=.286+side*.096;
+      drop=.39+.027*pulse;
+      palmPitch=.58;
+    } else {
+      const at=z+lateral*scale;
+      // B029's upper rail is .844 m over the deck, .084 m thick.
+      reach=(x-4.068)/scale-shoulderZ;
+      drop=shoulderY-(bridgeHeight(at)+.913-y)/scale;
+      palmPitch=.05;
+    }
+    const length=.308;
+    const bend=Math.acos(min(1,Math.hypot(reach,drop)/(2*length)));
+    const angle=atan2(reach,drop)-bend;
+    local(arm,root,lateral,shoulderY,shoulderZ,-angle);
+    draw('upperSleeve',arm,dye);
+    local(spare,arm,0,-length,0,-2*bend);
+    draw('foreSleeve',spare,dye);
+    draw(pointing?'pointer':'palm',local(arm,spare,0,-length,0,palmPitch+angle+2*bend));
+  }
+
   const camel={}, forward=new T.Vector3();
   function update(seconds,camera) {
     for(const mesh of batches.values()) mesh.count=0;
@@ -295,7 +395,7 @@ export function buildCitizens(T,scene,surfaces={}) {
     const slope=camera ? Math.tan(camera.fov*Math.PI/360)/camera.zoom : 0;
     const cone=1/Math.sqrt(1+slope*slope*(1+(camera?.aspect??1)**2));
     for(const citizen of people) {
-      const {route,job,scale,seed,dye}=citizen;
+      const {route,job,scale,seed,dye,activity,aboard}=citizen;
       // A brief stop every 16 s. All members of a lane share its clock so
       // loaded carts never catch another walker when the queue slows down.
       const t=route ? seconds+route.phase : seconds;
@@ -322,7 +422,9 @@ export function buildCitizens(T,scene,surfaces={}) {
       // Keep silhouettes in the sun and river passes even when the viewer
       // faces away. Never drop the camel or a cart attached to an actor.
       const facing=dx*forward.x+dy*forward.y+dz*forward.z;
-      if(camera && (distance2>25**2 || facing+3<Math.sqrt(distance2)*cone)
+      const seated=activity==='seated';
+      const watching=citizen.group==='G014'||citizen.group==='G015';
+      if(camera && !seated && (distance2>25**2 || facing+3<Math.sqrt(distance2)*cone)
           && job!=='camel' && job!=='cart') {
         draw('distant',local(root,null,x,y,z,0,yaw,0,scale),dye);
         continue;
@@ -330,16 +432,30 @@ export function buildCitizens(T,scene,surfaces={}) {
       const phase=travel*TAU/(1.22*scale)+seed;
       const walking=route ? min(1,remainder*3,max(0,14-remainder)*3) : 0;
       const isCart=job==='cart', loaded=isCart || job==='carrier';
-      const lean=loaded?.129:job==='elder'?.087:.019;
+      const pulse=activity ? sin(t*1.61+seed) : 0;
+      const lean=activity ? waistAngles[activity]+.047*pulse :
+        loaded?.129:job==='elder'?.087:.019;
       const bounce=walking*.026*abs(sin(phase))+.004*sin(2*t+seed);
       local(root,null,x,y,z,0,yaw,0,scale);
-      local(torso,root,0,bounce,0,lean,walking*.052*cos(phase),.027*walking*sin(phase));
-      torso.elements[14]-=cos(yaw)*lean*scale;
-      torso.elements[12]-=sin(yaw)*lean*scale;
-      draw(job==='woman'?'skirt':'robe',torso,dye);
+      if(activity) {
+        local(torso,root,0,1-cos(lean)-(seated?seatDrop:0),-sin(lean),lean);
+        draw(seated?'lap':job==='woman'?'longHem':'shortHem',root,dye);
+        draw('jacket',torso,dye);
+      } else {
+        local(torso,root,0,bounce,0,lean,walking*.052*cos(phase),.027*walking*sin(phase));
+        torso.elements[14]-=cos(yaw)*lean*scale;
+        torso.elements[12]-=sin(yaw)*lean*scale;
+        draw(job==='woman'?'skirt':'robe',torso,dye);
+      }
       draw('collar',torso);
       if(job==='carrier') draw('pack',torso);
-      local(head,torso,0,1.584,.015,-lean*.7+.04*sin(2*t+seed),.29*sin(.83*t+seed));
+      if(activity) {
+        // Follow the bow from the downhill positions. The lookout on the
+        // forward deck turns up towards the bridge in answer.
+        const turn=watching ? atan2(-8.5-z,3.4) : seated?.32:activity==='brace'?.57:0;
+        const pitch=watching?.61:seated?.28:activity==='signal'?-.39:.12;
+        local(head,torso,0,1.584,.015,pitch-lean+.07*pulse,turn+.1*sin(t+seed));
+      } else local(head,torso,0,1.584,.015,-lean*.7+.04*sin(2*t+seed),.29*sin(.83*t+seed));
       draw(citizen.face,head);
       draw('hair',head);
       draw(citizen.cap,head);
@@ -347,16 +463,25 @@ export function buildCitizens(T,scene,surfaces={}) {
       for(const side of [-1,1]) {
         const step=phase+(side===1?0:PI);
         const lift=walking*max(0,-sin(step));
-        const reach=walking*.296*cos(step);
-        const slope=route?.bridge ? (heightAt(z+reach*cos(yaw)*scale)-y)/scale : 0;
+        const reach=seated?.392+side*.026:activity ? side*.055 : walking*.296*cos(step);
+        const lateral=side*.109;
+        const onBridge=route?.bridge || watching;
+        const footZ=z+scale*(reach*cos(yaw)-lateral*sin(yaw));
+        const slope=onBridge ? (bridgeHeight(footZ)-y)/scale : 0;
         const ankle=.084+.105*lift+slope;
-        const drop=.889-ankle;
+        const hip=.889-(seated?seatDrop:0);
+        const drop=hip-ankle;
         const bend=Math.acos(min(1,Math.hypot(drop,reach)/.875));
         const angle=-atan2(reach,drop)-bend;
-        local(thigh,root,side*.109,.889,0,angle);
+        local(thigh,root,lateral,hip,0,angle);
         draw('trousers',thigh);
         draw('shin',local(spare,thigh,0,-.444,0,2*bend));
-        draw('shoe',local(spare,root,side*.109,ankle-.084,reach));
+        const roll=activity&&onBridge ? atan2(bridgeHeight(footZ+.05)-bridgeHeight(footZ-.05),.1) : 0;
+        draw('shoe',local(spare,root,lateral,ankle-.084,reach,0,0,roll));
+        if(activity) {
+          gesture(citizen,side,lean,pulse);
+          continue;
+        }
         const swing=isCart ? -.59 : walking*.34*cos(step)-.04;
         local(arm,torso,side*.208,1.337,0,swing,0,side*(isCart?.045:.128));
         draw('sleeve',arm,dye);

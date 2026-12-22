@@ -7,6 +7,25 @@ const code=(prefix,n)=>prefix+String(n).padStart(3,'0');
 const jobs={worker:'行人',woman:'女客',carrier:'背夫',vendor:'商贩',guard:'守卒',elder:'老者',cart:'推车人',camel:'牵驼人'};
 export const categories={B:'建筑',S:'船只',G:'人物组',P:'人物',R:'街道',C:'流动行人'};
 
+// Same map and navigation as the rest of the scroll. Oblique views expose
+// the arch and lowered spar, avoiding a generic approach through shop roofs.
+export const highlights=['B029','S017','G014','B030','B031'];
+const studies={
+  B029:{eye:[-13.4,4.4,-6.8],look:[5.8,2.04,-8.5],walk:[5.54,-3.56],links:['S017','G014','B084','R009']},
+  S017:{eye:[3.25,3.72,.06],look:[-.38,.47,-8.5],walk:[-2.15,-4.1],links:['P003','G045','G014','B029']},
+  G014:{eye:[.03,4.09,-6.69],look:[4.28,3.49,-7.43],walk:[5.59,-5.29],links:['G015','S017','B029'],
+    note:'观船人沿临船一侧聚集。能辨出伸臂与俯身的轮廓，前后遮挡处依栏高和桥坡推算手脚位置。'},
+  G015:{eye:[-.03,3.71,-12.51],look:[4.24,3.2,-11.81],walk:[5.54,-13.36],links:['G014','S017'],
+    note:'从桥顶往下，头肩随栏杆逐渐降低。部分脚步被栏板挡住，按桥坡安排扶栏与探身动作。'},
+  B084:{eye:[4.72,4.04,-6.6],look:[6.87,3.79,-8.54],walk:[5.54,-7.12],links:['B029','G014']},
+  G045:{eye:[-.39,2.81,-1.51],look:[-1.51,.74,-8.5],walk:[-2.15,-4.1],links:['P003'],
+    note:'篷前和舱后各取一处可辨人影，与船头艄公共用同一甲板。示意、侧身和握篙的时刻由模型设定。'},
+  B030:{eye:[2.46,6.46,21.95],look:[4,5.93,40],walk:[4,32.4],links:['G046','G031','G109','R015','B093']},
+  B031:{eye:[.1,4.29,58.1],look:[9.46,3.77,55.67],walk:[4.1,53.1],links:['G047','G034','G118','G119','R017']},
+  G046:{eye:[-2.64,8.66,39.32],look:[-.05,7.81,40.04],walk:[4,32.4],links:['B030']},
+  G047:{eye:[7.02,5.2,63.14],look:[9.36,4.53,61.79],walk:[4.1,57.5],links:['B031']}
+};
+
 export function snapshot(entries) {
   return {
     version:1,source,categories,
@@ -25,8 +44,8 @@ export function makeAtlas(buildings,people) {
   const records=buildings.map(b=>{
     const mark=roofs.get(b.id);
     if(!mark) return {...b,type:'B',pixel:null};
-    const [,tile,u,v,name,note]=mark;
-    return {...b,type:'B',pixel:pixelAt(tile,u,v),name,note};
+    const [,tile,u,v,name,note,evidence]=mark;
+    return {...b,type:'B',pixel:pixelAt(tile,u,v),name,note,evidence};
   });
   for (const b of boats) records.push({...b,type:'S'});
   for (const [n,t,u,v,name,path] of roads) {
@@ -38,7 +57,9 @@ export function makeAtlas(buildings,people) {
   }
   for (const [i,[view,x,y,z,yaw,name,t,u,v]] of actors.entries()) {
     records.push({id:code('P',i+1),name,type:'P',pixel:pixelAt(t,u,v),world:[x,y,z],yaw,view,
-      note:'近景角色取材于画中同类人物。衣饰、面貌及具体动作均为创作推演。'});
+      ...(view==='boatman'?{aboard:'S017'}:{}),
+      note:view==='boatman'?'艄公立于前甲板，向桥孔侧身，长篙越过船舷入水。衣饰、容貌与撑篙动作均由画面推演。':
+        '近景角色取材于画中同类人物。衣饰、面貌及具体动作均为创作推演。'});
   }
   const groups=new Map();
   for (const p of people) {
@@ -48,14 +69,22 @@ export function makeAtlas(buildings,people) {
       continue;
     }
     const member={id:p.id,name:p.title+' · '+(p.aboard?'船工':jobs[p.job]),type:'P',
-      pixel:p.pixel,world:[p.x,p.y,p.z],yaw:p.yaw,group:p.group,aboard:p.aboard};
+      pixel:p.pixel,world:[p.x,p.y,p.z],yaw:p.yaw,group:p.group,aboard:p.aboard,
+      note:p.note,activity:p.activity,building:p.building};
     records.push(member);
     if(!groups.has(p.group)) groups.set(p.group,{type:'G',id:p.group,name:p.title,members:[]});
     groups.get(p.group).members.push(member);
   }
   for (const g of groups.values()) {
-    const {pixel,world,yaw,aboard}=g.members[Math.floor(g.members.length/2)];
-    records.push({...g,pixel,world,yaw,aboard,note:'已定位 '+g.members.length+' 人。按画中相邻人物分组，点人物编号可单独查看。'});
+    // Keep the existing group pins when supplementing the original rows.
+    const anchor={G014:1,G015:2,G045:0}[g.id]??Math.floor(g.members.length/2);
+    const {pixel,world,yaw,aboard,building,note}=g.members[anchor];
+    records.push({...g,pixel,world,yaw,aboard,building,note:'已定位 '+g.members.length+' 人。'+
+      (studies[g.id]?.note??note??'按画中相邻人物分组，点人物编号可单独查看。')});
+  }
+  for(const e of records) {
+    const links=studies[e.id]?.links;
+    if(links) e.related=[...links];
   }
   return records.sort((a,b)=>(b.pixel?.[0]??-1)-(a.pixel?.[0]??-1) || a.id.localeCompare(b.id));
 }
@@ -70,6 +99,24 @@ export function nearest(entries,x,z) {
 export function targetPose(entry,walk,walls) {
   if(!walk && entry.view) return [...views[entry.view][1]];
   const [x,y,z]=entry.world;
+  const study=studies[entry.id] || (entry.building && studies[entry.group]);
+  if(walk && (entry.group==='G014'||entry.group==='G015')) {
+    const ground=land([5.59,0,z+.76,0,0],walls);
+    return aim(...ground.slice(0,3),x,y+1.26,z);
+  }
+  if(study) {
+    if(!walk) return aim(...study.eye,...study.look);
+    const [u,v]=study.walk;
+    const ground=land([u,0,v,0,0],walls);
+    // A walker stays outside the building, looking up from the street.
+    if(entry.building) return aim(...ground.slice(0,3),...studies[entry.building].look);
+    return aim(...ground.slice(0,3),...study.look);
+  }
+  if(entry.aboard==='S017') {
+    if(!walk) return aim(x+.94,1.76,z+2.26,x,y+1.12,z);
+    const ground=land([x,0,-4.1,0,0],walls);
+    return aim(...ground.slice(0,3),x,y+.96,z);
+  }
   const building=entry.type==='B', ship=entry.type==='S', road=entry.type==='R';
   const angle=ship ? -entry.yaw : entry.yaw??0;
   const distance=building?12:ship?entry.length*1.28:road?6:entry.type==='G'?5:2.7;

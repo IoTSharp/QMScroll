@@ -7,6 +7,7 @@ export function makeScroll(canvas,range,choose) {
   const ctx=canvas.getContext('2d');
   const cache=new Map();
   let cx=0,cy=900,zoom=1.5,scale=1,w=0,h=0,active,marks=[],dots=[],drag,shown=true;
+  let manualZoom=false;
   const tools=id=>document.getElementById('atlas-'+id);
   function draw() {
     if(!canvas.clientWidth || !canvas.clientHeight) return;
@@ -53,10 +54,15 @@ export function makeScroll(canvas,range,choose) {
       if(!highlight && dots.some(d=>(d.x-x)**2+(d.y-y)**2<15**2)) return;
       dots.push({x,y,entry});
       ctx.beginPath();ctx.arc(x,y,highlight?9:4,0,2*Math.PI);
-      ctx.lineWidth=highlight?2.5:1.3;
-      ctx.fillStyle=highlight?'#ab331dbb':'#fff2cb';
+      if(highlight) {
+        // Leave the head or roof fragment visible through the ring.
+        ctx.lineWidth=4;ctx.strokeStyle='#8c2e1b';ctx.stroke();
+      }
+      ctx.lineWidth=highlight?1.6:1.3;
+      ctx.fillStyle='#fff2cb';
       ctx.strokeStyle=highlight?'#fff1c8':'#59271b';
-      ctx.fill();ctx.stroke();
+      if(!highlight) ctx.fill();
+      ctx.stroke();
       if(highlight) {
         ctx.font='bold 12px monospace';
         const tw=ctx.measureText(entry.id).width+14;
@@ -70,6 +76,7 @@ export function makeScroll(canvas,range,choose) {
   }
   function pan(dx,dy) {cx-=dx/scale;cy-=dy/scale;draw()}
   function magnify(multiplier,x=w/2,y=h/2) {
+    manualZoom=true;
     const next=clamp(zoom*multiplier,1,6);
     cx+=(x-w/2)*(1-zoom/next)/scale;
     cy+=(y-h/2)*(1-zoom/next)/scale;
@@ -103,6 +110,10 @@ export function makeScroll(canvas,range,choose) {
   new ResizeObserver(draw).observe(canvas);
   return (entry,items)=>{
     active=entry;marks=items;
+    if(!manualZoom) {
+      zoom=entry.type==='P'||entry.building ? 5.5 :
+        entry.type==='G'||entry.evidence==='partial' ? 4 : 1.5;
+    }
     if(entry?.pixel) [cx,cy]=entry.pixel;
     draw();
   };

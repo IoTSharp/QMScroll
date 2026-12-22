@@ -1,4 +1,4 @@
-import { categories, nearest, snapshot } from './atlas.js';
+import { categories, highlights, nearest, snapshot } from './atlas.js';
 import { makeScroll } from './scroll-view.js';
 
 const el=id=>document.getElementById('atlas-'+id);
@@ -12,10 +12,12 @@ export function atlasPanel(T,records,camera,fly,release) {
   const scroll=makeScroll(el('image'),el('range'),e=>{select(e);fly(e,false)});
   let list=[],active,last=0;
 
-  function link(id) {
+  function link(id,related=false) {
     const b=document.createElement('button');
-    b.textContent=id;
-    b.onclick=()=>find(byId.get(id));
+    const target=byId.get(id);
+    b.textContent=related ? id+' '+target.name : id;
+    b.title=target.name;
+    b.onclick=()=>find(target);
     el('members').append(b);
   }
   function select(entry) {
@@ -33,10 +35,10 @@ export function atlasPanel(T,records,camera,fly,release) {
     el('range').disabled=!entry?.pixel;
     if(entry?.pixel) scroll(entry,list);
     if(!entry) return;
-    const {id,name,pixel,world,uncertain,view,group,members,aboard}=entry;
-    const landmark=['B029','B030','B031','S017'].includes(id);
+    const {id,name,pixel,world,uncertain,group,members,aboard,related}=entry;
+    const landmark=highlights.includes(id)&&entry.type!=='G';
     const status=!pixel ? entry.type==='C'?'动态补景':'待核建筑' :
-      uncertain?'船体待辨':landmark?'画中地标':'位置推演';
+      uncertain?'船体待辨':entry.evidence==='partial'?'局部暂配':landmark?'画中地标':'位置推演';
     el('level').textContent=categories[entry.type]+' · '+status;
     el('pixel').textContent=pixel ? '原图 '+pixel.join(', ')+' px':'暂无原图落点';
     el('xyz').textContent=metres(world);
@@ -46,9 +48,8 @@ export function atlasPanel(T,records,camera,fly,release) {
     if(group) link(group);
     if(members) for(const m of members) link(m.id);
     if(aboard) link(aboard);
-    if(view==='boatman') link('S017');
-    if(entry.type==='S') {
-      if(id==='S017') link('P003');
+    if(related) for(const id of related) link(id,true);
+    if(entry.type==='S'&&!related) {
       const crew=records.find(e=>e.type==='G'&&e.aboard===id);
       if(crew) link(crew.id);
     }
@@ -57,9 +58,13 @@ export function atlasPanel(T,records,camera,fly,release) {
   function filter(preferred) {
     const q=query.value.trim().toLowerCase();
     const kind=type.value;
-    list=records.filter(e=>{
-      if(kind==='U' ? e.pixel||e.type!=='B' : kind ? e.type!==kind || (kind==='B'&&!e.pixel) :
-        !q && (!e.pixel||e.group)) return false;
+    const featured=kind==='highlights';
+    const pool=featured ? highlights.map(id=>byId.get(id)) : records;
+    list=pool.filter(e=>{
+      if(kind==='U' && (e.pixel || e.type!=='B')) return false;
+      if(kind==='partial' && e.evidence!=='partial') return false;
+      if(kind in categories && (e.type!==kind || (kind==='B'&&!e.pixel))) return false;
+      if(!kind && !q && (!e.pixel || e.group)) return false;
       return !q || (e.id+' '+e.name).toLowerCase().includes(q);
     });
     result.replaceChildren(...list.map(e=>new Option(e.id+'  '+e.name,e.id)));
@@ -115,7 +120,8 @@ export function atlasPanel(T,records,camera,fly,release) {
     if(panel.hidden || !active) return;
     const [x,y,z]=active.world;
     if(active.type==='C' && now-last>150) {el('xyz').textContent=metres([x,y,z]);last=now}
-    const lift={B:.18,S:1.2,P:1.85,C:1.85,G:1.85,R:.4}[active.type];
+    const lift=active.building?1.46:({B029:2.76,S017:2.12,B031:1.08}[active.id]??
+      {B:.18,S:1.2,P:1.85,C:1.85,G:1.85,R:.4}[active.type]);
     point.set(x,y+lift,z).project(camera);
     pin.hidden=Math.abs(point.x)>.97 || Math.abs(point.y)>.91 || Math.abs(point.z)>1;
     if(!pin.hidden) {

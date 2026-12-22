@@ -5,11 +5,14 @@ import { readFile } from 'node:fs/promises';
 const {chromium}=await import(process.env.QM_PLAYWRIGHT||'playwright');
 const small=process.argv.includes('--smoke');
 const shots=process.argv.includes('--screenshots');
+const studies=process.argv.includes('--studies');
+const output=process.env.QM_SHOTS_DIR||'output/playwright';
+console.log('Playwright',process.pid,process.ppid,new Date().toISOString(),process.argv);
 process.env.PORT='0';
 process.env.HOST='127.0.0.1';
 const {server}=await import('./serve.mjs');
 let browser;
-const deadline=Date.now()+(small?40000:95000);
+const deadline=Date.now()+(small?40000:studies?85000:125000);
 const timer=setTimeout(()=>{server.close();browser?.close().catch(()=>{})},deadline-Date.now());
 const budget=()=>assert.ok(Date.now()<deadline,'Browser test timed out');
 try {
@@ -26,7 +29,7 @@ try {
     if(response.status()>=400 && !response.url().endsWith('/favicon.ico')) errors.push(response.url());
   });
   async function capture(name) {
-    if(shots) await page.screenshot({path:'output/playwright/'+name+'.jpg',quality:87});
+    if(shots) await page.screenshot({path:output+'/'+name+'.jpg',quality:92});
   }
   async function sample(name,duration=2500) {
     budget();
@@ -60,8 +63,35 @@ try {
     await click('#atlas-toggle');
     await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/scroll/')));
     assert.equal(await page.inputValue('#atlas-result'),'B029');
-    await capture('atlas');
-    if(!small) {
+    if(!studies) await capture('atlas');
+    if(!small || studies) {
+      await page.selectOption('#atlas-type','highlights');
+      const ids=await page.locator('#atlas-result option').evaluateAll(opts=>opts.map(o=>o.value));
+      assert.deepEqual(ids,['B029','S017','G014','B030','B031']);
+      for(const id of ids.slice(0,small?1:5)) {
+        budget();
+        await page.selectOption('#atlas-result',id);
+        await click('#atlas-flight');
+        await settle();
+        await sample(id,550);
+        assert.ok(await page.isVisible('#atlas-pin'),id+' pin');
+        assert.ok(await page.locator('#atlas-members button').count()>0,id+' links');
+        if(studies) await capture(id);
+      }
+      await page.selectOption('#atlas-type','');
+      if(!small) {
+        for (const id of ['G046','G047','P003']) {
+          budget();
+          await find(id);
+          await click('#atlas-flight');
+          await settle();
+          assert.ok(await page.isVisible('#atlas-pin'),id+' pin');
+          if(studies) await capture(id);
+        }
+        await page.locator('#atlas-query').fill('');
+      }
+    }
+    if(!small && !studies) {
       const ready=page.waitForEvent('download');
       await click('#atlas-export');
       const download=await ready;
@@ -69,9 +99,14 @@ try {
         const {entries}=JSON.parse(await readFile(await download.path(),'utf8'));
         assert.ok(entries.length>=900);
         assert.deepEqual(entries.find(e=>e.id==='B029').pixel,[19570,302]);
-        if(shots) await download.saveAs('output/playwright/QMScroll-atlas.json');
+        assert.equal(entries.filter(e=>e.type==='P'&&e.aboard==='S017').length,3);
+        assert.ok(entries.find(e=>e.id==='B031').related.includes('G047'));
+        if(shots) await download.saveAs(output+'/QMScroll-atlas.json');
         console.log('Export',entries.length,'entries');
       } finally {await download.delete()}
+      await page.selectOption('#atlas-type','partial');
+      assert.equal(await page.locator('#atlas-result option').count(),6);
+      assert.match(await page.textContent('#atlas-level'),/局部暂配/);
       await page.selectOption('#atlas-type','U');
       assert.ok(await page.isVisible('#atlas-empty'));
       await page.selectOption('#atlas-type','');

@@ -80,7 +80,8 @@ assert.deepEqual(Object.keys(stops).sort(),views.slice().sort());
 const obstacles=quay.userData.obstacles;
 const routes=[
   [[-102,5],[-12,5],[-10,8.3],[-2,8.3],[1,5],[4,5],[4,97]],
-  [[5.8,5],[5.8,-35]],[[-78,67],[93,67]]
+  [[5.8,5],[5.8,-35]],[[-78,67],[93,67]],
+  [[4,56],[9.22,56],[15,56]]
 ];
 let walked=0;
 for (const route of routes) {
@@ -96,6 +97,7 @@ for (const route of routes) {
       move(p,dist/n,0,0,true,obstacles);
     }
     assert.ok(Math.hypot(tx-p[0],tz-p[2])<.01,'Blocked near '+p+' going to '+[tx,tz]);
+    assert.ok(Math.abs(p[1]-floorAt(tx,tz,obstacles)-1.62)<.001,'walk height near '+p);
     walked+=dist;
   }
 }
@@ -103,6 +105,8 @@ assert.equal(floorAt(-15,-8,obstacles),null);
 assert.equal(floorAt(5.8,-8.5,obstacles),2.5);
 assert.equal(floorAt(14,40,obstacles),null);
 assert.equal(floorAt(4,40,obstacles),0);
+assert.equal(floorAt(9.22,56,obstacles),.122);
+assert.equal(floorAt(12,56,obstacles),.26);
 const flight=journey(stops.field[1],stops.gate[1]);
 assert.ok(flight.sample(.5)[1]>10);
 assert.deepEqual(tourPose(0),tourPose(-1));

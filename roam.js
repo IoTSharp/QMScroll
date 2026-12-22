@@ -26,7 +26,7 @@ function visit(entry,walk) {
   if(!active||!entry) return;
   release();
   tour=focus=null;
-  zoom=1;
+  zoom=!walk && entry.id==='B031' ? 1.28 : 1;
   walking=walk;
   motion=journey(pose.slice(),targetPose(entry,walk,walls));
   chart.hidden=help.hidden=true;

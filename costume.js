@@ -277,9 +277,11 @@ export function makeActor(THREE, role, head, surfaces = {}, bystander = false) {
   const grips = boat ? [[-.254, .944, .374], [.234, 1.31, .374]] : bystander ? [] : [[-.364, .757, .15]];
   if (boat) {
     const tip = x => [x, grips[0][1] + (x - grips[0][0]) * .75, .374];
-    cord(chest, 0xd0a46d, .019, [tip(-2.26), tip(1.15)], wood);
-    for (let j = 0; j < 10; j++) {
-      const x = -2.17 + .349 * j;
+    // Drop the working end past the starboard rail and into the water,
+    // keeping both grips and the bamboo nodes on one continuous shaft.
+    cord(chest, 0xd0a46d, .019, [tip(-3.15), tip(1.15)], wood);
+    for (let j = 0; j < 12; j++) {
+      const x = -2.868 + .349 * j;
       cord(chest, 0x866033, .021, [tip(x), tip(x + .015)], wood);
     }
   }

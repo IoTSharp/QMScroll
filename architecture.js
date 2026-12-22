@@ -1,5 +1,6 @@
 import { boats } from './boats.js';
-import { quayRow } from './scroll-data.js';
+import { gallerySeats, quayRow } from './scroll-data.js';
+import { bridgeHeight } from './navigation.js';
 
 // A study of the Bian river timber bridge and its shophouses. Dimensions are
 // estimates in metres. The river runs along X and the near bank ends at Z=-2.
@@ -22,6 +23,10 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   const frame = new THREE.Matrix4();
   const batches = new Map();
   let seed = 973;
+  // The original layout shares its PRNG with timber/cloth colour variation.
+  // Resume at the measured boundaries so adding parts to a landmark cannot
+  // relocate unrelated shopfronts, trees or collision boxes downstream.
+  const layoutAfter = {B029:795029365, S017:1814266589, B030:3168308456, B031:1557797518};
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -360,7 +365,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     origin(5.8,-8.5);
     block(1.15,0,1.09,2.35);
     for (const s of [-1,1]) block(s*1.785,0,.16,19.8);
-    const height = z => 2.5 * (1-(z/9.9)**2);
+    const height = z => bridgeHeight(z-8.5);
     // A shaded stall along the downstream rail. Leave the middle clear for carts.
     for (const z of [-1.12,1.12]) {
       for (const x of [.64,1.53]) {
@@ -376,11 +381,30 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       box(straw,1,4.87-.06*cos(PI*z/2.45),z,1.78,.043,.25,0,0,.18);
       box(j%2 ? rust : straw,.135,4.59,z,.04,.18,.25);
     }
+    // B084. A bamboo grid holds down the mat. The shopkeeper can reach
+    // the wares from the aisle, and the posts stay inside the stall footprint.
+    for (const x of [.21,.64,1.08,1.53,1.84]) {
+      for (let i=-2;i<2;i++) {
+        const ridge=j=>[x,4.907+.182*(x-1)-.06*cos(PI*j/4),j*.612];
+        rod(aged,.028,ridge(i),ridge(i+1));
+      }
+    }
+    for (let j=-4;j<=4;j++) {
+      const z=j*.304, h=4.926-.06*cos(PI*z/2.45);
+      rod(oak,.027,[.17,h-.151,z],[1.873,h+.159,z]);
+    }
     table(1.25,0,.69,2.04,.68,height(.93));
+    const counter=height(.93)+.68;
     for (let j=0;j<7;j++) {
       const z = (j-3)*.264;
-      place('jar',j%3 ? 0x915430 : 0x636a51,1.23,3.16,z,.224,.31,.224);
-      drum(rust,1.23,3.473,z,.133,.027,.133);
+      place('jar',j%3 ? 0x915430 : 0x636a51,1.4,counter,z,.224,.31,.224);
+      drum(rust,1.4,counter+.319,z,.133,.027,.133);
+      if(j%2) continue;
+      for(let i=0;i<3;i++) place('cup',i===2 ? 0xe3d0a2 : 0x809989,1.075,counter+i*.037,z,.19,.088,.19);
+    }
+    for(const z of [-.66,.61]) {
+      drum(straw,1.19,2.727,z,.42,.44,.42);
+      for(const y of [2.57,2.87,2.937]) drum(beam,1.19,y,z,.435,.024,.435);
     }
     for (const end of [-1,1]) {
       box(stone,0,.34,end*7.23,3.81,.72,1.5);
@@ -399,7 +423,8 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       }
     }
     for (const z of [-6.5,-3.8,-2.49,0,2.49,3.8,6.5]) {
-      rod(beam,.26,[-2,height(z)-.726,z],[2,height(z)-.726,z]);
+      const bearing=height(z)-.726;
+      rod(beam,.26,[-2.081,bearing,z],[2.081,bearing,z]);
       for (const side of [-1,1]) {
         const x = side*1.733;
         const pitch = Math.atan(z*5/98.01);
@@ -408,7 +433,44 @@ export function buildQuay(THREE, scene, surfaces = {}) {
         for (const offset of [-.082,0,.082]) {
           box(aged,side*1.858,height(z)-.544,z+offset,.036,.482,.039,pitch);
         }
-        drum(oak,side*2.002,height(z)-.726,z,.207,.009,.207,0,0,PI/2);
+        // Exposed end grain, keys and their lashings under the edge boards.
+        drum(oak,side*2.084,bearing,z,.207,.009,.207,0,0,PI/2);
+        box(beam,side*1.94,bearing+.177,z,.14,.368,.186,pitch);
+        for (const d of [-.064,0,.064]) {
+          rod(straw,.027,[side*1.835,bearing-.121,z+d],[side*2.032,bearing+.32,z+d+.03]);
+        }
+      }
+    }
+    // Paired longitudinal boards follow the soffit in the side view on
+    // tile 06. Keep the transverse beam ends visible below the lower edge.
+    const facing=paint('wood',0xffedb1,0xc69256);
+    for(const side of [-1,1]) {
+      const x=side*1.911;
+      for(let i=-18;i<18;i++) {
+        const a=i*.55, b=a+.55;
+        const y=(height(a)+height(b))/2, z=(a+b)/2;
+        const slope=Math.atan((height(a)-height(b))/.55), run=.55/cos(slope);
+        box(facing,x,y-.305,z,.137,.397,run+.014,slope);
+        for(const d of [.109,.492]) box(beam,x,y-d,z,.167,.053,run+.012,slope);
+        if(i%2===0) drum(0x513628,x+side*.074,y-.29,z,.052,.019,.052,0,0,PI/2);
+      }
+      // Tall crossed staffs at the ends of the span (tiles 05 and 06).
+      // The little bird silhouettes and exact height are interpretive.
+      for(const end of [-1,1]) {
+        const z=end*7.29, foot=height(z), u=side*2.036;
+        drum(stone,u,.344,z,.448,.688,.448);
+        drum(aged,u,foot+1.804,z,.135,4.54,.135);
+        rod(oak,.085,[u,foot+4,z],[u,foot+4.75,z],true);
+        for(const k of [-1,1]) {
+          rod(aged,.071,[u,foot+3.46-.32*k,z-.535],[u,foot+3.46+.32*k,z+.535]);
+        }
+        for(const d of [-.035,0,.035]) drum(straw,u,foot+3.46+d,z,.206,.033,.206);
+        rod(beam,.054,[u,foot+4.71,z],[u,foot+4.86,z]);
+        place('bud',aged,u,foot+4.88,z,.136,.147,.345);
+        place('bud',beam,u,foot+4.979,z-end*.119,.09,.106,.109);
+        rod(beam,.049,[u,foot+4.966,z-end*.153],[u,foot+4.925,z-end*.286],true);
+        box(aged,u,foot+4.921,z+end*.188,.09,.038,.22,-end*.33);
+        rod(aged,.064,[u,foot-.22,z],[side*1.785,foot+.77,z-end*.69]);
       }
     }
     for (let i=-9;i<=9;i++) {
@@ -436,7 +498,11 @@ export function buildQuay(THREE, scene, surfaces = {}) {
           const width = level<0 ? .188 : .084;
           box(level===.286 ? oak : cinnabar,x,(y+endY)/2+level,z+.55,width,width,1.105/cos(pitch),pitch);
         }
-        box(beam,x,(y+endY)/2+.544,z+.55,.06,.57,.06);
+        for (const d of [.37,.73]) {
+          box(aged,x,y+(endY-y)*d/1.1+.566,z+d,.046,.537,.057);
+        }
+        // Fine bead under the handrail, set in from the hand contact plane.
+        box(oak,x,(y+endY)/2+.752,z+.55,.061,.032,1.1/cos(pitch),pitch);
         // Keep the sloping approaches solid down to the quay.
         if (abs(z+.55)>6.5) {
           const h = height(z+.55);
@@ -481,60 +547,121 @@ export function buildQuay(THREE, scene, surfaces = {}) {
 
   function boat({world:[x,y,z],yaw}) {
     origin(x,z,yaw);
-    frame.setPosition(x,y+.18,z);
-    const breadth = x => 1.12-.66*(x/4.4)**4;
-    const sheer = x => .29*(x/4.4)**4;
+    frame.setPosition(x,y,z);
+    // S017, tile 06. The open bow (+X), hoops, panelled sides and long
+    // lowered spar are visible. Heights and attachment details are inferred.
+    const breadth = x => 1.038-.594*(x/4.4)**4;
+    const sheer = x => .212+.29*(x/4.4)**4;
     for (let i=-20;i<20;i++) {
       const x = (i+.5)*.22;
-      box(oak,x,-.25,0,.219,.14,breadth(x)*2);
-      box(aged,x,-.779,0,.225,.983,breadth(x)*1.59);
-      for (const side of [-1,1]) {
-        const yaw = side*Math.atan(2.64*(x/4.4)**3/4.4);
-        const lift = sheer(x);
-        const offset = breadth(x)*side;
-        box(beam,x,-.64+lift,offset-.11*side,.241/cos(yaw),1.17,.13,side*.198,yaw);
-        box(oak,x,-.04+lift,offset,.237/cos(yaw),.117,.113,0,yaw);
-        if (!(i%3)) box(beam,x,-.15+lift,offset-.1*side,.12,.51,.127,0,yaw);
+      box(oak,x,-.07,0,.219,.14,breadth(x)*2);
+      box(aged,x,-.61,0,.22,1.006,breadth(x)*1.62);
+    }
+    // Follow the rise and taper of each end. Long overlapping strakes
+    // cover the edges of the transverse deck boards down past the waterline.
+    for (const s of [-1,1]) {
+      for (let i=-10;i<10;i++) {
+        const a=i*.431, b=(i+1)*.431;
+        const za=s*breadth(a), zb=s*breadth(b), ha=sheer(a), hb=sheer(b);
+        const run=Math.hypot(b-a,zb-za), angle=Math.atan2(za-zb,b-a);
+        const length=Math.hypot(run,hb-ha), roll=Math.atan2(hb-ha,run);
+        for (let j=0;j<5;j++) {
+          box(j%2 ? aged : beam,(a+b)/2,(ha+hb)/2-.142-j*.278,
+            (za+zb)/2-s*.034*j,length+.026,.301,.117,s*.13,angle,roll);
+        }
+        rod(oak,.112,[a,ha,za],[b,hb,zb]);
+        if (!(i%2)) box(beam,a,ha-.108,za-s*.09,.107,.37,.103,0,angle);
+      }
+      box(beam,s*4.33,-.279,0,.133,1.46,.92);
+      box(oak,s*4.33,.463,0,.134,.086,1.028);
+    }
+
+    // A raised aft cabin with individual shutter bays. Narrow openings
+    // between the sill and rolled screens keep the interior in shadow.
+    const mat=paint('cloth',0xc69e6b,0xa47a46);
+    for (const s of [-1,1]) {
+      box(aged,-1.65,.442,s*.769,2.48,.664,.068);
+      for (const h of [.24,.67,1.038]) box(beam,-1.65,h,s*.825,2.59,.078,.073);
+      for (let j=0;j<=5;j++) {
+        const u=-2.875+j*.49;
+        box(oak,u,.63,s*.828,.056,.972,.078);
+        if (j===5) continue;
+        box(j%2 ? mat : straw,u+.245,.451,s*.808,.427,.364,.032);
+        const drop=(j===1 || j===4) ? .092 : .245;
+        box(mat,u+.245,1-drop/2,s*.791,.442,drop,.048);
+        rod(straw,.072,[u+.024,1-drop,s*.809],[u+.465,1-drop,s*.809]);
+      }
+      box(mat,-1.65,1.137,s*.461,2.734,.062,.952,s*.193);
+      for (let i=0;i<=5;i++) {
+        const u=-2.94+i*.516;
+        box(aged,u,1.175,s*.461,.047,.028,.968,s*.193);
+        rod(straw,.026,[u,1.075,s*.932],[u+.12,.217,s*breadth(u)]);
+      }
+      // Cargo under the two shelters, visible through their open ends.
+      for (let j=0;j<4;j++) {
+        const u=-2.44+j*.918;
+        place('bud',j%2 ? straw : mat,u,.251,s*.346,.92,.566,.698);
+        box(beam,u,.515,s*.346,.039,.026,.32);
       }
     }
-    for (const end of [-1,1]) box(beam,end*4.356,-.322,0,.124,1.21,1.021);
-    // Woven awning over arched bamboo hoops.
-    for (let i=0; i<15; i++) {
-      const angle = ((i+.5)/15-.5)*PI;
-      box(straw,-.84,.064+cos(angle)*1.032,sin(angle)*1.032,4.568,.041,.224,angle);
-      for (let j=0;j<6;j++) {
-        box(aged,-3.125+j*.915,.064+cos(angle)*1.055,sin(angle)*1.055,.048,.045,.23,angle);
+    rod(beam,.075,[-3.03,1.25,0],[-.27,1.25,0]);
+    // A lower, round-ended woven hood at the bow. The last hoop stops
+    // before the mast step, leaving both foredeck workers clear.
+    for (let i=0;i<13;i++) {
+      const a=(i-6)*PI/13;
+      const h=.352+cos(a)*.74, z=sin(a)*.74;
+      box(straw,.232,h,z,1.324,.043,.184,a);
+      for (const u of [-.368,.219,.83]) {
+        box(aged,u,h+.032*cos(a),z+.032*sin(a),.045,.036,.192,a);
       }
     }
-    for (let i=0;i<4;i++) {
-      const x = -1.12+(i%2)*1.63;
-      place('bud',straw,x,.008,i>1?.56:-.55,1.54,.48,.74);
+    for (const s of [-1,1]) {
+      box(beam,.232,.276,s*.741,1.38,.196,.068);
+      for (const u of [-.368,.219,.83]) rod(straw,.022,[u,.517,s*.751],[u+.122,.187,s*1.035]);
     }
-    rod(beam,.161,[-4.16,.146,-.79],[3.91,.287,-.748]);
-    rod(oak,.064,[-3.67,.125,.925],[3.56,.14,.951]);
-    for (let i=0;i<7;i++) drum(straw,2.088+i*.06,.271,-.762,.186,.042,.186,0,0,PI/2);
-    rod(aged,.082,[-3.66,.46,0],[-5.46,-1.245,.38]);
-    box(beam,-5.12,-.932,.312,.78,.104,.39,0,.21,.755);
-    for (const side of [-1,1]) {
-      for (let i=0;i<3;i++) {
-        box(aged,-.63,-.266-.211*i,side*(1.107-.046*i),4.95,.041,.056);
-      }
-      for (let i=0;i<5;i++) {
-        const x = -2.89+i*.944;
-        rod(straw,.016,[x,.114,side*1.042],[x+.152,-.286,side*1.102]);
-      }
+
+    // Lowered mast. Its heel pivots between cheeks on the foredeck,
+    // the tapered head rests on a lashed fork at the aft cabin frame.
+    const mast = u => [u,1.206-.088*u,-.581];
+    const step=1.122, fork=-2.771;
+    box(beam,step,.073,-.581,.492,.146,.611);
+    for (const s of [-1,1]) {
+      box(oak,step,.667,-.581+s*.132,.159,1.119,.087);
+      rod(aged,.078,[step,.832,-.581+s*.132],[step+.486,.04,-.581+s*.244]);
+      rod(oak,.06,[fork,1.116,-.581],[fork,1.52,-.581+s*.152]);
     }
-    // A hawser coiled flat beside the bow, clear of the boatman's footing.
-    for (let i=0;i<4;i++) {
-      const r = .094+i*.033;
-      for (let j=0;j<14;j++) {
-        const a = PI*2*j/14;
-        box(straw,1.851+r*sin(a),-.16,.426+r*cos(a),r*.476,.03,.032,0,a);
-      }
+    rod(beam,.195,mast(1.472),mast(-4.119),true);
+    drum(0x392e27,step,mast(step)[1],-.581,.084,.444,.084,PI/2);
+    for (const u of [1.354,.853,fork,-3.89]) {
+      const diameter=.211-(1.472-u)*.015;
+      for (let j=-1;j<=1;j++) rod(straw,diameter,mast(u+j*.038-.016),mast(u+j*.038+.016));
     }
-    for (const x of [-3.474,-3.981]) {
-      drum(oak,x,.042,.211,.379,.451,.379);
-      for (const y of [-.075,.211]) drum(aged,x,y,.211,.393,.036,.393);
+    // Slack stays lie along the mast, then fall to the gunwale. The
+    // forward lead ends short of the boatman's animated working pole.
+    for (const u of [-3.89,-3.75]) {
+      const bend=[-.86,1.262,-.69+(u+3.89)*.4];
+      rod(straw,.023,mast(u),bend);
+      rod(straw,.023,bend,mast(.853));
+    }
+    rod(straw,.031,mast(.853),[1.481,.618,-.898]);
+    rod(straw,.031,[1.481,.618,-.898],[2.187,.233,-1.012]);
+    // Steering sweep and its bearing on the raised transom.
+    for (const s of [-1,1]) drum(beam,-4.29,.544,.294+s*.096,.072,.32,.072);
+    rod(oak,.088,[-3.899,1.152,.368],[-5.439,-1.098,.127]);
+    box(aged,-5.226,-.787,.16,.773,.104,.412,0,-.155,.965);
+    for (let i=0;i<4;i++) rod(straw,.029,[-4.263,.56+i*.033,.199],[-4.263,.56+i*.033,.389]);
+
+    // Hawser, twin bitts and short crossed turns at the bow.
+    for (const s of [-1,1]) drum(oak,4.092,.288,s*.259,.118,.576,.118);
+    for (let i=0;i<3;i++) {
+      const r=.079+i*.034;
+      for (let j=0;j<12;j++) {
+        const a=PI*j/6;
+        box(straw,3.814+r*sin(a),.017,r*cos(a),r*.55,.034,.035,0,a);
+      }
+      const h=.259+i*.084;
+      rod(straw,.038,[4.036,h,.259],[4.148,h,-.259]);
+      rod(straw,.038,[4.036,h+.04,-.259],[4.148,h+.04,.259]);
     }
   }
 
@@ -800,47 +927,143 @@ export function buildQuay(THREE, scene, surfaces = {}) {
     }
     box(earthwork,0,5.29,0,4.51,1.4,4.85);
     for (let i=-2; i<=2; i++) box(beam,0,4.52,i*1.19,5.18,.29,.34);
+    // B030, tile 02. The portal is square-headed. The sloping masonry
+    // flanks the timber opening without narrowing the original cartway.
+    for (const s of [-1,1]) {
+      block(s*4.55,0,4.22,5.94);
+      box(beam,0,4.55,s*2.51,4.86,.26,.28);
+      box(aged,0,4.94,s*2.48,4.46,.57,.15);
+      box(oak,0,5.26,s*2.54,4.67,.14,.24);
+      for (let i=-12;i<=12;i++) box(oak,i*.17,4.93,s*2.58,.057,.54,.06);
+      for (const end of [-1,1]) {
+        box(masonry,end*4.55,2.97,s*2.60,4.2,5.96,.22,-s*.079);
+        for (const x of [2.56,6.53]) {
+          box(masonry,end*x,2.97,s*2.39,.23,5.96,.68,-s*.079);
+          box(stone,end*x,2.97,s*2.72,.27,5.96,.19,-s*.079);
+        }
+        box(beam,end*2.18,4.94,s*2.58,.12,.72,.1);
+      }
+    }
     box(masonry,0,5.91,0,184.58,.26,5.22);
     for (let i=-71; i<=71; i++) {
-      if (abs(i)<4) continue;
+      if (abs(i)<5) continue;
       box(earthwork,i*1.29,6.28,2.23,1.29,.52,.53);
       box(earthwork,i*1.29,6.75,2.23,.84,.53,.53);
       box(masonry,i*1.29,7.036,2.23,.91,.12,.62);
     }
-    const roof = [[0,10.72],[1.3,9.95],[2.37,9.52],[3.42,9.28]];
+    // Raised gallery, with the short stair on the end facing the viewer
+    // in the scroll. Its lower landing is the wall walk, not the street.
+    box(aged,0,6.35,0,8.61,.67,4.21);
+    box(oak,0,6.76,0,9.69,.2,5.07);
+    for (let i=0;i<5;i++) box(aged,4.98+i*.29,6.04,0,.293,(5-i)*.328,1.28);
     for (const s of [-1,1]) {
-      box(cinnabar,0,8.92,s*2.14,10.08,.27,.29);
-      box(beam,0,8.58,s*2.14,9.86,.13,.23);
-      box(aged,0,6.58,s*1.83,9.1,1.13,.13);
-      box(0x35251d,0,7.77,s*1.75,9.1,1.68,.15);
-      box(beam,0,7.16,s*1.87,9.24,.15,.22);
-      for (let i=-28;i<=28;i++) box(oak,i*.161,7.84,s*1.89,.049,1.38,.068);
-      for (let i=0;i<=5;i++) {
-        const x = (i-2.5)*1.84;
-        drum(cinnabar,x,7.61,s*2.056,.28,3.15,.28);
-        box(stone,x,6.1,s*2.056,.46,.23,.46);
-        for (let j=0;j<3;j++) {
-          box(beam,x,8.91+j*.13,s*(2.12+j*.16),.42+j*.18,.14,.54+j*.33);
-        }
+      box(beam,0,6.6,s*2.42,9.78,.14,.21);
+      for (let i=-5;i<=5;i++) {
+        const x=i*.939;
+        box(cinnabar,x,7.21,s*2.44,.11,.87,.11);
+        box(oak,x,7.66,s*2.44,.164,.055,.164);
+        box(beam,x*.88,6.5,s*2.24,.21,.21,.62);
       }
-      box(aged,s*4.59,7.58,0,.17,3.1,4.14);
-      for (let k=1;k<roof.length;k++) {
-        const [a,h]=roof[k-1], [b,l]=roof[k];
-        const angle = s*Math.atan((h-l)/(b-a));
-        const run = (b-a)/cos(angle);
-        box(tile,0,(h+l)/2,s*(a+b)/2,11.2,.17,run+.05,angle);
-        for(let i=-28;i<=28;i++) {
-          const x=i*.197;
-          place('cover',tile,x,(h+l)/2+.081,s*(a+b)/2,.125,run+.04,.125,PI/2+angle);
-          box(beam,x,(h+l)/2-.153,s*(a+b)/2,.104,.134,run+.04,angle);
+      for (const y of [7.09,7.51]) {
+        box(aged,0,y,s*2.44,9.45,.085,.098);
+        box(aged,-4.7,y,s*1.22,.098,.085,2.44);
+        box(aged,4.7,y,s*1.54,.098,.085,1.83);
+        rod(aged,.094,[4.7,y,s*.64],[6.37,y-.85,s*.64]);
+      }
+      for (const x of [-4.7,4.7]) box(cinnabar,x,7.21,s*.64,.11,.87,.11);
+      box(cinnabar,6.37,6.43,s*.64,.11,.89,.11);
+
+      // Five bays on the long wall, three on the end. Turn the same
+      // window and bracket assembly through a quarter turn at the corner.
+      for (const end of [false,true]) {
+        const bays=end?3:5, span=end?1.08:1.56, depth=end?3.9:1.62;
+        const width=bays*span, yaw=end?s*PI/2:s>0?0:PI;
+        const timber=(mat,x,y,z,w,h,d)=>box(mat,end?s*z:s*x,y,end?-s*x:s*z,w,h,d,0,yaw);
+        timber(cinnabar,0,9.28,depth,width+.39,.22,.27);
+        timber(beam,0,9.09,depth,width+.26,.106,.21);
+        timber(aged,0,9.65,depth+.91,width+1.82,.22,.17);
+        timber(beam,0,9.85,depth+1.16,width+2.35,.19,.25);
+        for (let i=0;i<=bays;i++) {
+          const x=i*span-width/2;
+          if (!end || (i>0 && i<bays)) {
+            drum(cinnabar,end?s*depth:s*x,8.16,end?-s*x:s*depth,.205,2.62,.205);
+          }
+          for (let j=0;j<3;j++) {
+            timber(j%2?oak:beam,x,9.45+j*.159,depth+.19+j*.15,
+              j%2?.72:.22,.16,j%2?.33:1.02+j*.28);
+          }
+          if (i===bays) continue;
+          const mid=x+span/2;
+          if (end && s>0 && i===1) {
+            timber(0x291f1a,mid,7.97,depth-.35,span,2.22,.05);
+            for (const edge of [-1,1]) timber(aged,edge*.46,7.97,depth-.19,.067,2.22,.44);
+            continue;
+          }
+          timber(aged,mid,7.24,depth-.035,span,.78,.11);
+          timber(0x35251d,mid,8.31,depth-.076,span,1.43,.08);
+          for (const y of [7.61,8.91]) timber(oak,mid,y,depth+.022,span,.094,.156);
+          const bars=end?6:9;
+          for (let k=1;k<bars;k++) timber(oak,x+k*span/bars,8.26,depth,.047,1.32,.06);
         }
       }
     }
-    box(tile,0,10.83,0,11.59,.31,.31);
-    for(let i=-6;i<=6;i++) {
-      const rise = 1.63-abs(i)*.189;
-      for (const s of [-1,1]) box(aged,s*4.59,9.084+rise*.5,i*.32,.17,rise,.32);
+
+    // A short main ridge and four hips. All slopes share the same section
+    // and corner lift so the long and short roof faces meet along each hip.
+    const roof=[[0,11.66],[1.18,10.85],[2.43,10.22],[3.42,9.96]];
+    const vertices=[],uv=[];
+    for (const s of [-1,1]) {
+      for (const end of [false,true]) {
+        const half=end?0:2.2;
+        function point(u,d,h) {
+          const x=s*(half+d)*u, z=s*((end?2.2:0)+d);
+          const y=h+.31*(d/3.42)**3*u**6;
+          return end?[z,y,-x]:[x,y,z];
+        }
+        function face(a,b,c) {
+          for (const [x,y,z] of [a,b,c,c,b,a]) {
+            vertices.push(x,y-10,z);
+            uv.push(x/11.24+.5,z/6.84+.5);
+          }
+        }
+        for (let k=1;k<roof.length;k++) {
+          const [a,h]=roof[k-1], [b,l]=roof[k];
+          for (let i=-8;i<8;i++) {
+            const u=i/8, v=(i+1)/8;
+            const p=point(u,a,h), q=point(u,b,l), r=point(v,b,l);
+            face(p,q,r);
+            if (a || half) face(p,r,point(v,a,h));
+            if (k===3) rod(beam,.166,point(u,b,l-.071),point(v,b,l-.071));
+          }
+          // Parallel tile courses terminate at the hip instead of fanning
+          // out from it. Clip each one to the current band of the roof.
+          const rows=Math.floor((half+b)/.21);
+          for (let i=-rows;i<=rows;i++) {
+            const x=i*.21, from=Math.max(a,abs(x)-half);
+            if (b-from<.018) continue;
+            const start=h+(l-h)*(from-a)/(b-a);
+            const p=point(x/(half+from||1),from,start+.018);
+            const q=point(x/(half+b),b,l+.018);
+            const slope=Math.atan((p[1]-q[1])/(b-from)), run=(b-from)/cos(slope);
+            const yaw=end?s*PI/2:s>0?0:PI;
+            const cx=(p[0]+q[0])/2, cy=(p[1]+q[1])/2, cz=(p[2]+q[2])/2;
+            place('cover',tile,cx,cy,cz,.112,run+.03,.112,PI/2+slope,yaw);
+            if (k===3) box(beam,cx,cy-.117,cz,.097,.14,run+.04,slope,yaw);
+          }
+          if (!end) for (const edge of [-1,1]) {
+            rod(tile,.215,point(edge,a,h+.079),point(edge,b,l+.079));
+          }
+        }
+      }
+      box(tile,s*2.18,11.96,0,.24,.61,.32,0,0,-s*.17);
+      box(tile,s*2.14,12.22,0,.41,.13,.37);
     }
+    shapes.gateRoof=new THREE.BufferGeometry();
+    shapes.gateRoof.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    shapes.gateRoof.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    shapes.gateRoof.computeVertexNormals();
+    place('gateRoof',tile,0,10,0,1,1,1);
+    box(tile,0,11.79,0,4.46,.29,.3);
   }
 
   function wayside() {
@@ -889,7 +1112,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   // Two storeys, open frontage below the gallery, rolled blinds and a paired
   // bamboo frame. The coloured silk is tied to the frame, not to the roof.
   function wineHall() {
-    registerRoof(31,'彩楼欢门',10,6,56,-PI/2);
+    registerRoof(31,'正店 · 彩楼欢门',10,6,56,-PI/2);
     origin(10,56,-PI/2);
     const silks = [rust,blue,straw];
     const screen = paint('cloth',0xe7d1a6,0xc9ad84);
@@ -920,6 +1143,16 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       box(cinnabar,0,6.43,-3.22+s*4.32,15.78,.184,.19);
     }
     box(tile,0,8.51,-3.22,16.1,.27,.35);
+    for (const s of [-1,1]) {
+      // Raised ends of the main ridge and short returns at the eaves.
+      drum(tile,s*7.91,8.65,-3.22,.32,.44,.32,PI/2);
+      for (const z of [-1,1]) {
+        rod(tile,.133,[s*7.93,8.42,-3.22],[s*7.93,7.61,-3.22+z*1.48]);
+        rod(tile,.133,[s*7.93,7.61,-3.22+z*1.48],[s*7.93,7.01,-3.22+z*2.96]);
+        rod(tile,.133,[s*7.93,7.01,-3.22+z*2.96],[s*7.93,6.7,-3.22+z*4.44]);
+        rod(tile,.17,[s*7.93,6.7,-3.22+z*4.44],[s*7.93,6.95,-3.22+z*4.73]);
+      }
+    }
     box(aged,0,3.44,-2.71,14,.28,8.16);
     box(beam,0,3.28,1.34,14.36,.16,.23);
     box(beam,0,6.12,.27,14.51,.31,.24);
@@ -967,16 +1200,53 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       for (const y of [4.57,5.13,5.75]) {
         for(let j=0;j<4;j++) drum(straw,2.13*s,y+j*.028,2.31,.233,.025,.233);
       }
-      for(let i=0;i<26;i++) {
-        box(i<23 ? blue : straw,s*2.166+.059*sin(i*.48),4.46-i*.125,2.493,.53,.133,.042);
+      for(let i=0;i<15;i++) {
+        box(i<13 ? blue : straw,s*2.166+.059*sin(i*.48),3.07-i*.125,2.493,.53,.133,.042);
+      }
+      // Cantilever both wings from the outer bays. Keep the street and
+      // the way to the service counters open below the frame.
+      rod(oak,.093,[s*4.05,2.54,.08],[s*4.79,3.32,2]);
+      rod(oak,.082,[s*4.05,5.94,.12],[s*4.79,5.28,2]);
+      drum(beam,s*4.79,4.3,2,.105,2.03,.105);
+      rod(oak,.085,[s*2.13,3.27,2.31],[s*1.69,3.27,2.96]);
+      rod(oak,.067,[s*2.13,4.36,2.31],[s*1.69,3.27,2.96]);
+    }
+    // B031, tile 01. Two tiers of tied bamboo sit in front of the
+    // balcony. The lower centre projects into the street in three facets.
+    function festoon(y,path) {
+      for (let i=1;i<path.length;i++) {
+        const [a,b,h]=path[i-1], [x,z,rise]=path[i];
+        const dx=x-a, dz=z-b, dy=rise-h;
+        const span=Math.hypot(dx,dz), width=Math.hypot(span,dy);
+        const yaw=-Math.atan2(dz,dx), roll=Math.atan2(dy,span);
+        const at=(t,up)=>[a+t*dx,y+h+t*dy+up,b+t*dz];
+        box(rust,...at(.5,0),width+.025,.22,.109,0,yaw,roll);
+        for (const up of [-.114,.114,.67]) rod(up===.67?oak:straw,.058,at(0,up),at(1,up));
+        const n=Math.ceil(span/.46);
+        for (let k=0;k<n;k++) {
+          const lo=k/n, hi=(k+1)/n;
+          rod(oak,.039,at(lo,.114),at(hi,.67));
+          rod(oak,.039,at(lo,.67),at(hi,.114));
+          place('bud',k%2?rust:blue,...at((lo+hi)/2,.39),.185,.17,.15);
+          for (const t of [.25,.75]) {
+            box(k%2?straw:screen,...at((k+t)/n,-.262),span/n*.48,.275,.056,0,yaw);
+          }
+        }
+      }
+      for (const [x,z,lift] of path) {
+        const top=y+lift+.67;
+        drum(oak,x,top-.165,z,.068,1.16,.068);
+        for (let j=0;j<3;j++) {
+          const w=.23-.041*j;
+          place('bud',j===1?straw:rust,x,top+.11+j*.151,z,w,.196,w);
+        }
       }
     }
-    for(const y of [4.65,5.24,5.82]) drum(oak,0,y,2.31,.097,5.23,.097,0,0,PI/2);
-    for(let i=0;i<12;i++) {
-      const x=-2.13+i*.355;
-      rod(oak,.045,[x,5.24,2.31],[x+.355,5.82,2.31]);
-      rod(oak,.045,[x,5.82,2.31],[x+.355,5.24,2.31]);
-    }
+    festoon(3.31,[[-5.38,1.55,.49],[-4.79,2,0],[-2.54,2,0],[-1.69,2.96,0],
+      [1.69,2.96,0],[2.54,2,0],[4.79,2,0],[5.38,1.55,.49]]);
+    festoon(5.24,[[-5.54,1.37,.57],[-4.79,2,0],[-2.13,2.31,0],[0,2.31,0],
+      [2.13,2.31,0],[4.79,2,0],[5.54,1.37,.57]]);
+    drum(oak,0,4.65,2.31,.097,4.46,.097,0,0,PI/2);
     for (let i=0;i<3;i++) {
       const x=(i-1)*1.42;
       for(let j=0;j<16;j++) {
@@ -987,6 +1257,28 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       }
       place('bud',rust,x-.71,4.71,2.5,.382,.388,.163);
     }
+    place('bud',rust,2.13,4.71,2.5,.382,.388,.163);
+    // Only the left placard is fully legible (01, 660, 418). Stroke
+    // outlines are interpreted in local metres, independent of OS fonts.
+    const sign=-3.53;
+    block(sign,2.06,.94,.14);
+    box(screen,sign,1.98,2.06,.79,1.42,.083);
+    for (const side of [-1,1]) {
+      box(beam,sign+side*.404,1.98,2.06,.064,1.58,.123);
+      box(cinnabar,sign,1.98+side*.72,2.06,.94,.07,.14);
+      rod(aged,.026,[sign+side*.29,2.73,2.06],[sign+side*.16,3.26,2]);
+    }
+    function inscription(y,lines) {
+      for (const [u,v,x,w] of lines) {
+        const dx=(x-u)*.061, dy=(v-w)*.061;
+        box(0x302219,sign+(x+u-10)*.0305,y+(10-w-v)*.0305,2.112,
+          Math.hypot(dx,dy)+.022,.043,.012,0,0,Math.atan2(dy,dx));
+      }
+    }
+    inscription(2.32,[[1,1,9,1],[5,1,5,9],[5,4.6,8.7,4.6],[2,4.8,2,9],[.45,9,9.6,9]]);
+    inscription(1.65,[[4.7,.2,5.6,1.6],[1.4,1.8,9.5,1.8],[1.55,1.75,1.42,6.4],
+      [1.42,6.4,.36,9],[5.6,2.7,5.6,6.1],[5.6,4,9.1,4],[3.3,6.1,8.4,6.1],
+      [3.3,6.1,3.3,9.7],[8.4,6.1,8.4,9.7],[3.3,9.22,8.4,9.22]]);
   }
 
   // Low courtyard wings and farm buildings use the same pitch on both
@@ -1049,6 +1341,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
 
   function streets() {
     wineHall();
+    seed=layoutAfter.B031;
     const flags = [rust,straw,blue];
     for (const s of [-1,1]) {
       for (const [index,z] of [20.5,30.5,49.41,58.41,75.64,84.54,93.9].entries()) {
@@ -1148,8 +1441,10 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   bank(-2,-1);
   bank(-15,1);
   bridge();
+  seed=layoutAfter.B029;
   barrow();
   boat(boats.find(vessel=>vessel.kind==='bridge'));
+  seed=layoutAfter.S017;
   landing();
   house(-3.35,2.62,PI/2,7.56,3.14,11,true);
   for (const [i,[x,z,w,h]] of [
@@ -1178,6 +1473,7 @@ export function buildQuay(THREE, scene, surfaces = {}) {
   ]) willow(x,z,h);
 
   cityGate();
+  seed=layoutAfter.B030;
   wayside();
   streets();
   countryside();
@@ -1253,6 +1549,16 @@ export function buildQuay(THREE, scene, surfaces = {}) {
       box(oak,s*2.81,1.1,j*1.08,.193,.08,.193);
     }
     for (const y of [.31,.58,.92]) box(aged,s*2.81,y,0,.116,.096,6.6);
+  }
+  // Upstairs furnishings never block the path beneath the gallery.
+  for(const {x,y,z,yaw} of gallerySeats) {
+    origin(x,z,yaw);
+    table(0,0,.44,.35,.424,y);
+    table(0,.623,.81,.38,.742,y);
+    for(const side of [-1,1]) {
+      place('cup',0xd6c190,.094*side,y+.743,.58,.092,.057,.092);
+    }
+    place('jar',0x668d79,-.267,y+.743,.703,.135,.192,.135);
   }
   // Each spatial group shares one draw per geometry and material.
   const materials = new Map();
